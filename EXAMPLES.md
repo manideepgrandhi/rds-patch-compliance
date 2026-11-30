@@ -898,26 +898,23 @@ Output:
 
 ## Exceptions (v1.6.0)
 
-Approved exceptions for servers you know are non-compliant. Same shared file as rds-backup-compliance and rds-compliance-report. A matched, unexpired entry (scope `patch` or `patch,backup`) turns **NON-COMPLIANT** into **Compliant (exception)** / `COMPLIANT (EXCEPTION)`, counts as compliant in every %, and appears in the summary as `COMPLIANT N (incl. X exceptions)`. **UNKNOWN stays UNKNOWN**; the exception is still listed against that server. The HTML gets an Exception column and an Exceptions quick filter (all / exceptions only / non-exceptions / expiring soon or no longer needed / expired). Flags: **expiring soon** (14 days or less), **no longer needed** (already compliant), **exception expired**. CSV columns at the end: `exception`, `exception_reason`, `exception_expires`, `exception_flag`, `actual_status`. With no file the reports are exactly as before. Applied when the report is built (direct scan or `--merge`); `--save-data` files never change. The summary script accepts `--exceptions FILE` and passes it through to the full report.
+Approved exceptions for servers you know are non-compliant. Same shared file as rds-backup-compliance and rds-compliance-report. A matched, unexpired entry (scope `patch` or `patch,backup`) turns **NON-COMPLIANT** into **Compliant (exception)** / `COMPLIANT (EXCEPTION)`, counts as compliant in every %, and appears in the summary as `COMPLIANT N (incl. X exceptions)`. **UNKNOWN stays UNKNOWN**; the exception is still listed against that server. The HTML gets an Exception column and an Exceptions quick filter (all / exceptions only / non-exceptions / expiring soon or no longer needed / expired). Flags: **expiring soon** (14 days or less), **no longer needed** (already compliant), **exception expired**. CSV columns at the end: `exception`, `exception_reason`, `exception_expires`, `exception_flag`, `actual_status`. The file ships next to the script with one commented example, so no exception is active; comments only (or no file) means the reports are exactly as before. Applied when the report is built (direct scan or `--merge`); `--save-data` files never change. The summary script accepts `--exceptions FILE` and passes it through to the full report.
 
-### 1. Set up the file
+### 1. Edit the file
 
 ```bash
-cp /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf.example \
-   /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf
 vi /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf
 ```
 
-One entry per line, all five fields required (`account_id | identifier | scope | expires | reason`). Sample:
+One entry per line, all five fields required (`account_id | identifier | scope | expires | reason`). The shipped file already has the notes and one commented example. Uncomment it, or add your own line:
 
 ```text
 # account_id | identifier         | scope        | expires    | reason
-111111111111 | legacy-aurora-pg12 | patch        | 2026-12-31 | Decommission in December, CHG-1234 (owner: dba-team)
+# 111111111111 | legacy-aurora-pg12 | patch        | 2026-12-31 | Decommission in December, CHG-1234 (owner: dba-team)
 111111111111 | reports-pg         | patch,backup | 2027-03-31 | Vendor-pinned version, backups by vendor tool | INC-77
-111111111111 | dev-docdb          | backup       | 2027-01-31 | Backup-only waiver (not applied by the patch tool)
 ```
 
-`expires` is mandatory `YYYY-MM-DD` (UTC), last day the exception applies. `#` comments and blank lines are ignored. The real `compliance_exceptions.conf` is in `.gitignore`.
+`expires` is mandatory `YYYY-MM-DD` (UTC), last day the exception applies. `#` comments and blank lines are ignored.
 
 ### 2. Default run (file next to the script)
 
@@ -952,9 +949,9 @@ Output:
 
 ```bash
 mkdir -p /home/cloudshell-user/configs
-cp /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf.example \
+cp /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf \
    /home/cloudshell-user/configs/compliance_exceptions.conf
-# edit /home/cloudshell-user/configs/compliance_exceptions.conf, then:
+# uncomment or add a line in /home/cloudshell-user/configs/compliance_exceptions.conf, then:
 /home/cloudshell-user/rds-patch-compliance/rds_patch_compliance_report.sh -P prod --all-regions \
   -F html,csv,txt -o /home/cloudshell-user/compliance \
   --exceptions /home/cloudshell-user/configs/compliance_exceptions.conf
@@ -1034,15 +1031,12 @@ Fix: correct the date to a real `YYYY-MM-DD`, or remove / change the duplicate l
 ### 6. Turning exceptions off
 
 ```bash
-# rename (keep for later)
+# comment out every entry in the file (the shipped example is already commented), or rename / remove it:
 mv /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf \
    /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf.off
-
-# or remove
-rm /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf
 ```
 
-With no file (and no `--exceptions`), the report matches the pre-exceptions behaviour. A normal run then has no exceptions lines in its output:
+With only comments in the file, or no file (and no `--exceptions`), the report matches the pre-exceptions behaviour. A normal run then has no exceptions lines in its output:
 
 Output:
 

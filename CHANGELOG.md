@@ -3,6 +3,10 @@
 Plain-English features for each published release. The What's new page is built from this file.
 Releases from v1.3.1 on have a published release zip. Earlier history (v1.0.0–v1.3.0) is listed at the end for completeness; those versions were not published as a release zip.
 
+## Unreleased
+
+- The exceptions file now ships as `compliance_exceptions.conf` (no `.example` suffix), with one commented example line so no exception is active. A comments-only file loads cleanly and the report is the same as before. To apply an exception, uncomment or add a line. If you already keep a real exceptions file under that name, keep your entries: `git pull` may conflict.
+
 ## 1.8.2
 
 Released 30 Nov 2026 (IST).

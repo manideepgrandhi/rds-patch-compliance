@@ -48,7 +48,7 @@ Command-line options are then applied and **win** over the conf, one value at a 
 It then calls `load_exceptions`, **before any AWS call**, so a bad exceptions line fails immediately:
 
 - If you passed `--exceptions FILE` (or config `exceptions = FILE`), that file must exist and be readable.
-- If you did not, the script looks for `compliance_exceptions.conf` next to the script. If that file is absent, exceptions are off (`EXC_JSON=null`) and the reports are unchanged.
+- If you did not, the script looks for `compliance_exceptions.conf` next to the script. If that file is absent, or present with only comments, exceptions are off (`EXC_JSON=null`) and the reports are unchanged.
 - Format: `account_id | identifier | scope | expires | reason` (all five required). `#` comments and blank lines are ignored. Scope is `patch`, `backup` or `patch,backup`. Identifier is exact (letters, digits, hyphens; no wildcards). Expires is a real calendar date `YYYY-MM-DD` (UTC, last valid day). A duplicate account + identifier + scope, or any other bad line, exits 1 naming `file:line`.
 
 This tool only uses entries whose scope includes `patch`. A `backup`-only line is accepted (the file is shared with the backup and compliance-report tools) and then ignored here.
@@ -230,7 +230,7 @@ Release notes live in `CHANGELOG.md` and on the What's new page (`whats-new/`). 
 | `lib/compliance_page.js` | Inlined into the HTML report: the two tabs (v1.7.0), filters, cards, engine table, Global / Standalone checkboxes, search, Exceptions filter, Pending maintenance filters, cross-links, CSV export from both tabs. No network. |
 | `rds_patch_compliance_report.conf` | The settings file for both scripts, loaded automatically from the script folder. Every setting is in it with a short comment. Shipped in the release zip. |
 | `lib/alert_email.jq` | Builds the HTML and text e-mail bodies (status banner, cards, the NON-COMPLIANT / UNKNOWN / AWS errors tables). Used by both scripts. |
-| `compliance_exceptions.conf.example` | Example exceptions file (copy to `compliance_exceptions.conf`, which is gitignored, or pass `--exceptions FILE`). |
+| `compliance_exceptions.conf` | Shipped exceptions file (one commented example, so no exception is active). Auto-loaded from the script folder; comments only = off. Or pass `--exceptions FILE`. |
 | `README.md` | Short user guide: what the tool does, quick start, statuses, most-used settings, and links to the other docs. |
 | `REFERENCE.md` | Full reference: engines, the rule, Oracle patch lines, the report, exceptions, options, IAM, alerts, the settings file, tests and version notes. Shipped in the release zip. |
 | `EXAMPLES.md` | Copy-paste examples, including the Exceptions section for v1.6.0. |
@@ -254,7 +254,7 @@ Release notes live in `CHANGELOG.md` and on the What's new page (`whats-new/`). 
 | `tests/fixtures/v130/` | Older `--save-data` files used to prove merge compatibility with v1.3.0 inputs. |
 | `.github/workflows/release.yml` | On a `v*` tag, builds `rds-patch-compliance.zip` (runtime files only) plus a sha256, and publishes the GitHub release. |
 | `.gitattributes` | Marks `docs/`, `samples/`, `tests/`, `.github/` and itself as `export-ignore`, so GitHub source archives and the release zip stay slim. This architecture document is therefore in the git repo, not in the zip. |
-| `.gitignore` | Ignores the real `compliance_exceptions.conf` (the `.example` file is tracked). |
+| `.gitignore` | Ignores `whats-new/dist/`. |
 
 ---
 
