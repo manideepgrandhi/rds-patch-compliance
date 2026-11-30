@@ -515,11 +515,12 @@ def alert: {summary: .summary, non_compliant: [.rows[] | select(.compliance_stat
 def stc: {"COMPLIANT": "ok", "NON-COMPLIANT": "bad", "UNKNOWN": "unk"}[.] // "unk";
 def sfc: if startswith("past") then "bad" elif startswith("standard support ends") then "warn" elif . == "ok" then "ok" else "muted" end;
 # card / cardx: summary cards at the top of the HTML page (cardx is clickable).
-def card($label; $val; $cls; $sub): "<div class=\"card \($cls)\" data-k=\"\($label | ascii_downcase | gsub("[^a-z]+"; "-"))\"><div class=\"v\">\($val | h)</div><div class=\"l\">\($label | h)</div><div class=\"s\">\($sub | h)</div></div>";
-def cardx($label; $val; $cls; $sub; $act; $ic; $pop):   # v1.5.0 clickable card (role=button)
-  "<div class=\"card \($cls)\" data-k=\"\($label | ascii_downcase | gsub("[^a-z]+"; "-"))\" data-act=\"\($act)\" role=\"button\" tabindex=\"0\">"
+# $lbl not $label: "label" is a keyword in jq 1.6 and cannot be a variable name.
+def card($lbl; $val; $cls; $sub): "<div class=\"card \($cls)\" data-k=\"\($lbl | ascii_downcase | gsub("[^a-z]+"; "-"))\"><div class=\"v\">\($val | h)</div><div class=\"l\">\($lbl | h)</div><div class=\"s\">\($sub | h)</div></div>";
+def cardx($lbl; $val; $cls; $sub; $act; $ic; $pop):   # v1.5.0 clickable card (role=button)
+  "<div class=\"card \($cls)\" data-k=\"\($lbl | ascii_downcase | gsub("[^a-z]+"; "-"))\" data-act=\"\($act)\" role=\"button\" tabindex=\"0\">"
   + (if $ic != "" then "<span class=\"ic\" aria-hidden=\"true\">\($ic)</span>" else "" end)
-  + "<div class=\"v\">\($val | h)</div><div class=\"l\">\($label | h)</div><div class=\"s\">\($sub | h)</div>"
+  + "<div class=\"v\">\($val | h)</div><div class=\"l\">\($lbl | h)</div><div class=\"s\">\($sub | h)</div>"
   + (if $pop then "<div class=\"pop\" role=\"tooltip\"></div>" else "" end) + "</div>";
 # riskc: CSS class $c when $n > 0, else "zero".
 def riskc($n; $c): if $n > 0 then $c else "zero" end;

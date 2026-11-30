@@ -340,6 +340,10 @@ CMPY
 
 echo "== v1.8.0: summary output matches v1.7.1 (same data; only the tool version may differ)"
 if git -C "$HERE/.." rev-parse -q --verify 'v1.7.1^{commit}' >/dev/null 2>&1; then
+    # v1.7.1 itself uses $label and cannot produce the baseline on jq 1.6.
+    if [[ "$(jq --version 2>&1)" == jq-1.6* ]]; then
+        echo "  skip byte-identical check against v1.7.1 (that release does not run on jq 1.6: \$label is a reserved word)"
+    else
     OLD="$OUT/v171"; mkdir -p "$OLD"; git -C "$HERE/.." archive v1.7.1 | tar -x -C "$OLD"
     printf '111111111111 = prod-payments\n222222222222 = nonprod-shared\n' >"$OUT/names_only.conf"
     NEW="$OUT/v180"; mkdir -p "$NEW"; cp "$REPO_S" "$HERE/../rds_patch_compliance_report.sh" "$SC" "$NEW/"; cp -r "$HERE/../lib" "$NEW/"
@@ -356,6 +360,7 @@ if git -C "$HERE/.." rev-parse -q --verify 'v1.7.1^{commit}' >/dev/null 2>&1; th
         done
         chk "v1.7.1 vs new summary ($scen): 6 files identical apart from the 1.8.1 version string" test "$okf" -eq 1
     done
+    fi
 else echo "  skip byte-identical check against v1.7.1 (git tag v1.7.1 not available)"; fi
 
 echo "== hygiene"

@@ -3,6 +3,12 @@
 Plain-English features for each published release. The What's new page is built from this file.
 Releases from v1.3.1 on have a published release zip. Earlier history (v1.0.0–v1.3.0) is listed at the end for completeness; those versions were not published as a release zip.
 
+## 1.8.2
+
+Not released yet.
+
+- The report and the alert e-mail work on jq 1.6 again (the version the tool already requires; this is what most Amazon Linux / RHEL jump boxes have). jq 1.6 treats `label` as a reserved word, so a function argument named `$label` stopped the run with `unexpected label`. That name is now `$lbl`. The `--merge` path had the same issue (`--arg label`). A test compiles every jq file with jq 1.6 so this cannot come back. Report output is unchanged
+
 ## 1.8.1
 
 Released 28 Nov 2026 (IST).
