@@ -954,6 +954,10 @@ export -f same_dirs_except_ver
 
 echo "== v1.8.0: report files match the v1.7.1 release (same data; only the tool version may differ)"
 if git -C "$HERE/.." rev-parse -q --verify 'v1.7.1^{commit}' >/dev/null 2>&1; then
+    # v1.7.1 itself uses $label and cannot produce the baseline on jq 1.6.
+    if [[ "$(jq --version 2>&1)" == jq-1.6* ]]; then
+        echo "  skip byte-identical check against v1.7.1 (that release does not run on jq 1.6: \$label is a reserved word)"
+    else
     OLD="$OUT/v171"; mkdir -p "$OLD"; git -C "$HERE/.." archive v1.7.1 | tar -x -C "$OLD"
     NEW="$OUT/v180"; newtool "$NEW"
     printf '111111111111 = prod-payments\n222222222222 = nonprod-shared\n' >"$OUT/names_only.conf"   # the shipped conf's names, as an old-style conf
@@ -978,11 +982,16 @@ if git -C "$HERE/.." rev-parse -q --verify 'v1.7.1^{commit}' >/dev/null 2>&1; th
         ( cd "$OUT" && RDS_PCR_NOW=1790000000 MOCK_SCENARIO=fleet "$NEW/rds_patch_compliance_report.sh" "${P2[@]}" -F text,csv -o "$OUT/cmp_w" --alert-webhook "$HOOK" --alert-webhook-format $fmtw ) >/dev/null 2>&1
         chk "v1.7.1 vs new: $fmtw webhook payload identical" bash -c "[[ -s '$OUT/cmp_w_old.$fmtw' ]] && cmp '$OUT/cmp_w_old.$fmtw' '$OUT/webhook.txt'"
     done
+    fi
 else echo "  skip byte-identical check against v1.7.1 (git tag v1.7.1 not available)"; fi
+
+echo "== jq 1.6 compatibility"
+# shellcheck source=check_jq16.sh
+source "$HERE/check_jq16.sh"
 
 echo "== hygiene"
 chk "shellcheck script" shellcheck "$REPO_SCRIPT"
-chk "shellcheck tests" shellcheck "$HERE/run_tests.sh" "$HERE/validate_cli.sh"
+chk "shellcheck tests" shellcheck -x --source-path="$HERE" "$HERE/run_tests.sh" "$HERE/validate_cli.sh" "$HERE/check_jq16.sh"
 chk "python check script parses" python3 -B -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$HERE/check_alert_mime.py"
 AFTER="$(cd "$HERE/.." && find . -path ./.git -prune -o -print | sort)"
 chk "no files written into the tool folder" test "$BEFORE" = "$AFTER"

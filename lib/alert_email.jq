@@ -121,8 +121,9 @@ def html_table($title; $rows; $names):
     + ($rows | map("<tr>" + acct_cell($names) + (if .server == "" then server_cell_err else server_cell end) + td_plain(.engine | dash | @html) + ver_cell + td_plain(.reason | @html) + "</tr>") | join("\n"))
     + "\n</tbody></table>\n</td></tr>\n"
   end;
-def card($label; $val; $color; $first; $last):
-  "<td style=\"padding:8px \(if $last then "0" else "14px" end) 8px \(if $first then "0" else "14px" end);\(if $last then "" else "border-right:1px solid #e4e7ec;" end)\"><div style=\"font-size:11px;color:#667085;\">\($label)</div><div style=\"font-size:18px;font-weight:700;\(if $color != "" then "color:\($color);" else "" end)\">\($val)</div></td>";
+# $lbl not $label: "label" is a keyword in jq 1.6 and cannot be a variable name.
+def card($lbl; $val; $color; $first; $last):
+  "<td style=\"padding:8px \(if $last then "0" else "14px" end) 8px \(if $first then "0" else "14px" end);\(if $last then "" else "border-right:1px solid #e4e7ec;" end)\"><div style=\"font-size:11px;color:#667085;\">\($lbl)</div><div style=\"font-size:18px;font-weight:700;\(if $color != "" then "color:\($color);" else "" end)\">\($val)</div></td>";
 def html_body($names; $lim):
   status_word as $st | banner_bg as $bg
   | nc_rows($names; $lim) as $nc | un_rows($names) as $un | error_rows($names) as $er

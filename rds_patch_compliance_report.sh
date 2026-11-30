@@ -1333,7 +1333,8 @@ merge_main() {
     : >"$WORK/inputs.jsonl"
     for f in "${MERGE_FILES[@]}"; do
         check_data_file "$f"
-        jq -c --argjson i "$i" --arg label "${f##*/}" '{i: $i, label: $label, d: .}' -- "$f" | tr -d '\r' >>"$WORK/inputs.jsonl" || die 3 "Cannot read $f"
+        # $lbl not $label: "label" is a keyword in jq 1.6. The JSON field name stays "label".
+        jq -c --argjson i "$i" --arg lbl "${f##*/}" '{i: $i, label: $lbl, d: .}' -- "$f" | tr -d '\r' >>"$WORK/inputs.jsonl" || die 3 "Cannot read $f"
         log_info "Input $(( i + 1 )): $f ($(jq -r '"collected \(.collected_at), account(s) \([.accounts[] | "\(.account) (\(.profile))"] | join(", "))"' -- "$f" | tr -d '\r'))"
         i=$(( i + 1 ))
     done
