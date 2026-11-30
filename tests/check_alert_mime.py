@@ -114,17 +114,23 @@ def check_escape(lib: Path) -> None:
     row = {"account_id": "111111111111", "account_name": "<b>x</b>", "identifier": "<img src=x onerror=alert(1)>", "region": "us-east-1",
            "engine": "postgres", "current_version": "1<2", "latest_minor_version": "9&9", "compliance_status": "NON-COMPLIANT",
            "versions_behind": 5, "note": "a <script>x</script> b", "support_flag": "ok"}
-    doc = {"summary": {"total": 1, "compliant": 0, "non_compliant": 1, "unknown": 0, "pct_compliant": 0, "with_pending": 0, "pending_total": 0,
-                       "max_behind": 2, "errors": 1},
+    exc_row = {"account_id": "111111111111", "account_name": "prod-payments", "identifier": "legacy-aurora-pg12", "region": "us-east-1",
+               "engine": "aurora-postgresql", "current_version": "12.8", "latest_minor_version": "12.22", "compliance_status": "COMPLIANT",
+               "versions_behind": 5, "note": "", "support_flag": "", "exception": "yes", "exception_expires": "2026-12-31",
+               "exception_flag": "", "exception_reason": "freeze <b>q1</b>", "actual_status": "NON-COMPLIANT"}
+    doc = {"summary": {"total": 2, "compliant": 1, "non_compliant": 1, "unknown": 0, "pct_compliant": 50, "with_pending": 0, "pending_total": 0,
+                       "max_behind": 2, "errors": 1,
+                       "exceptions": {"applied": 1, "attention": 0, "expired": 0, "unmatched": [{"line": 4, "account": "111111111111", "identifier": "<gone>"}]}},
            "meta": {"accounts": [{"account": "111111111111", "name": ""}]},
-           "rows": [row],
+           "rows": [row, exc_row],
            "errors": [{"account": "111111111111", "region": "us-east-1", "call": "rds <x>", "message": "<iframe src=y>"}]}
     out = subprocess.check_output(["jq", "-r", "-f", str(lib), "--arg", "mode", "html", "--arg", "host", "h", "--arg", "tool", "t", "--arg", "when", "now"],
                                   input=json.dumps(doc), text=True)
-    for raw in ("<img", "<script", "<iframe", "<b>x"):
+    for raw in ("<img", "<script", "<iframe", "<b>x", "<b>q1</b>", "<gone>"):
         if raw in out:
             fail(f"raw {raw} leaked into the e-mail HTML")
-    for esc in ("&lt;img src=x onerror=alert(1)&gt;", "1&lt;2", "9&amp;9", "&lt;script&gt;"):
+    for esc in ("&lt;img src=x onerror=alert(1)&gt;", "1&lt;2", "9&amp;9", "&lt;script&gt;",
+                "freeze &lt;b&gt;q1&lt;/b&gt;", "line 4: 111111111111 &lt;gone&gt; matched no server"):
         if esc not in out:
             fail(f"expected escaped text not found: {esc}")
     print("escape ok")

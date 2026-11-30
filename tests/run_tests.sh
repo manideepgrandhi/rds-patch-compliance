@@ -920,6 +920,27 @@ em em_hook 0 fleet "${P2[@]}" -F text,csv -o "$SMD/rep4" --alert-webhook "$HOOK"
 chk "slack payload: full text report + 'Report files:' paths (unchanged)" bash -c "grep . '$OUT/webhook.txt' | tail -1 | jq -e '(.text | contains(\"PER ENGINE / MAJOR VERSION\")) and (.text | contains(\"Report files:\")) and (.text | contains(\"$SMD/rep4/\"))' >/dev/null"
 chk "the e-mail of the same run has no report paths" bash -c "python3 '$MAILPY' part '$SMD/em_hook.eml' text | grep -qF '$SMD' && exit 1 || exit 0"
 
+# Exception list in the alert e-mail. em() freezes the clock at 21 Sep; these dates are relative to 3 Oct 2026.
+# Live prod scan (same accounts as SD1): --merge exits before send_alerts, so it would never write an .eml.
+emx() {   # like em, but with the exceptions clock (RDS_PCR_NOW=1791000000)
+    local name="$1"; shift
+    SENDMAIL_MSG="$SMD/$name.eml" SENDMAIL_ARGS="$SMD/$name.args" PATH="$SMD/bin:$PATH" RDS_PCR_NOW=1791000000 t "$name" "$@"
+}
+emx em_exc_list 0 fleet -P prod -r us-east-1,ap-south-1 --exceptions "$EX/ok.conf" -F json --alert-email dba@example.com
+python3 "$MAILPY" part "$SMD/em_exc_list.eml" text >"$SMD/em_exc_list.txt"
+python3 "$MAILPY" part "$SMD/em_exc_list.eml" html >"$SMD/em_exc_list.html"
+chk "em_exc_list text: heading and counts" bash -c "grep -q '^Exception servers (5):$' '$SMD/em_exc_list.txt' && grep -q '3 applied (counted as compliant); expiring soon or no longer needed: 3; expired: 1' '$SMD/em_exc_list.txt'"
+chk "em_exc_list text: applied / flag / expired / unmatched lines" bash -c "grep -q 'legacy-aurora-pg12 until 2026-12-31, actual NON-COMPLIANT: Decommission Dec 2026 (CHG-1)' '$SMD/em_exc_list.txt' && grep -q 'inv-mysql until 2026-10-10, actual NON-COMPLIANT \[expiring soon\]: Vendor app pinned | owner: dba' '$SMD/em_exc_list.txt' && grep -q 'billing-pg until 2027-03-01, actual COMPLIANT \[no longer needed\]: Freeze <b>q1</b>' '$SMD/em_exc_list.txt' && grep -q 'hr-sql until 2026-10-02, actual NON-COMPLIANT, EXPIRED (evaluated normally): Old waiver' '$SMD/em_exc_list.txt' && grep -q 'line 8: 111111111111 ghost-db matched no server' '$SMD/em_exc_list.txt'"
+chk "exc list sits above the NON-COMPLIANT table (text)" python3 -c "t=open('$SMD/em_exc_list.txt',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('NON-COMPLIANT servers'); assert a>=0 and b>a, (a,b)"
+emx em_exc_html 0 fleet -P prod -r us-east-1,ap-south-1 --exceptions "$EX/ok.conf" -F json --alert-email dba@example.com
+python3 "$MAILPY" part "$SMD/em_exc_html.eml" html >"$SMD/em_exc_html.html"
+chk "em_exc_html: heading, counts, escaped reason, unmatched" bash -c "grep -q 'Exception servers (5)' '$SMD/em_exc_html.html' && grep -q '3 applied (counted as compliant); expiring soon or no longer needed: 3; expired: 1' '$SMD/em_exc_html.html' && grep -q 'legacy-aurora-pg12 until 2026-12-31, actual NON-COMPLIANT: Decommission Dec 2026 (CHG-1)' '$SMD/em_exc_html.html' && grep -q 'Freeze &lt;b&gt;q1&lt;/b&gt;' '$SMD/em_exc_html.html' && ! grep -q 'Freeze <b>q1</b>' '$SMD/em_exc_html.html' && grep -q 'line 8: 111111111111 ghost-db matched no server' '$SMD/em_exc_html.html'"
+chk "exc list sits above the NON-COMPLIANT table (HTML)" python3 -c "t=open('$SMD/em_exc_html.html',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('NON-COMPLIANT servers'); assert a>=0 and b>a, (a,b)"
+emx em_exc_always 0 fleet -P prod -r us-east-1,ap-south-1 --exceptions "$EX/all.conf" -F json --alert-email dba@example.com --alert-on always
+python3 "$MAILPY" part "$SMD/em_exc_always.eml" text >"$SMD/em_exc_always.txt"
+chk "em_exc_always: list still shown, and no NON-COMPLIANT table, when every failure is excepted" bash -c "grep -q '^Exception servers (' '$SMD/em_exc_always.txt' && ! grep -q '^NON-COMPLIANT servers' '$SMD/em_exc_always.txt'"
+chk "exc list sits above the remaining UNKNOWN table when all NON-COMPLIANT are excepted" python3 -c "t=open('$SMD/em_exc_always.txt',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('UNKNOWN'); assert a>=0 and b>a, (a,b)"
+
 
 # Compare two report directories. The only allowed difference is the tool version
 # (1.7.1 in the v1.7.1 release vs 1.8.2 now: HTML footer and the JSON version field).
