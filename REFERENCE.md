@@ -125,7 +125,7 @@ cd ~/rds-patch-compliance
 
 **Merged report.** It has the totals, a **Per account** table, a **Per region** table by account and region with an **All regions** total, and a **Merged inputs** note listing each file (collected time, accounts, used or superseded). The header shows region **counts** only, never names, and empty regions get no row.
 
-**Filters (every HTML report).** There are dropdowns for account (number and name), region, engine and status, plus a DB-name search. The cards, **Per account** and **Per region** tables recompute for the filtered servers. **Export CSV** saves the filtered rows: RFC 4180 quoting, UTF-8 BOM, and cells starting with `= + - @` are prefixed with `'` so Excel does not run them as formulas. With `--non-compliant-only`, only the shown rows are in the page.
+**Filters (every HTML report).** There are dropdowns for account (number and name), region, engine and status, plus a DB-name search. The cards, **Per account** and **Per region** tables recompute for the filtered servers. **Export CSV** saves the filtered rows: RFC 4180 quoting, UTF-8 BOM, and cells starting with `= + - @` are prefixed with `'` so Excel does not run them as formulas. Account IDs that start with 0 are written as `="011111111111"` so Excel keeps the leading zeros (the same rule is used in the script CSV and the summary CSVs). With `--non-compliant-only`, only the shown rows are in the page.
 
 ![Merged HTML report: 3 accounts, filters, per account and per region tables](docs/sample_merged_html.png)
 

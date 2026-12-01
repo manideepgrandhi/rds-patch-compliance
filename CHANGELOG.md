@@ -3,6 +3,10 @@
 Plain-English features for each published release. The What's new page is built from this file.
 Releases from v1.3.1 on have a published release zip. Earlier history (v1.0.0–v1.3.0) is listed at the end for completeness; those versions were not published as a release zip.
 
+## Unreleased
+
+- Account IDs that start with 0 (and any other all-digit cell with a leading zero) are written in the CSV as an Excel text formula (`="011111111111"`) so Excel keeps the leading zeros. This applies to the script CSV (including the regions CSV), the summary CSVs, and the HTML page Export CSV. The formula-injection guard and date-safe cells are unchanged.
+
 ## 1.8.2
 
 Released 30 Nov 2026 (IST).

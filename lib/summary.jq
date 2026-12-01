@@ -6,6 +6,14 @@ include "versions" {search: "./"};
 # h: HTML-escape any value; dash: "-" for null / empty.
 def h: tostring | @html;
 def dash: if . == null or . == "" then "-" else tostring end;
+# csvcell / csvline: all-digit values with a leading zero (e.g. AWS account ID 011111111111)
+# become ="..." so Excel keeps the zeros. Other cells are unchanged.
+def csvcell:
+  if . == null then ""
+  elif type == "array" then join(" ")
+  elif type == "string" and test("^0[0-9]+$") then "=\"\(.)\""
+  else . end;
+def csvline: map(csvcell) | @csv;
 # pad($n) / rpad($n): left / right align text to $n characters.
 def pad($n): tostring | if length >= $n then . else . + (" " * ($n - length)) end;
 def rpad($n): tostring | if length >= $n then . else (" " * ($n - length)) + . end;
@@ -148,7 +156,7 @@ def html:
 # csv_nc: NON-COMPLIANT servers CSV.
 def csv_nc:
   (["account_id","profile","region","engine","identifier","resource_type","major_version","current_version","latest_minor_version","versions_behind","support_flag","auto_minor_upgrade","pending_actions_count","global_cluster","global_role"] | @csv),
-  (nc_rows[] | [.account_id, .profile, .region, .engine, .identifier, .resource_type, .major_version, .current_version, .latest_minor_version, .versions_behind, .support_flag, .auto_minor_upgrade, .pending_actions_count, .global_cluster, .global_role] | @csv);
+  (nc_rows[] | [.account_id, .profile, .region, .engine, .identifier, .resource_type, .major_version, .current_version, .latest_minor_version, .versions_behind, .support_flag, .auto_minor_upgrade, .pending_actions_count, .global_cluster, .global_role] | csvline);
 # csv_summary: the headline numbers and flags as metric rows.
 def csv_summary:
   .summary as $s
@@ -164,11 +172,11 @@ def csv_summary:
 def csv_regions:
   (["account_id","profile","region","status","total","compliant","non_compliant","unknown","pct_compliant","servers_with_pending_maintenance","pending_actions","aws_errors"] | @csv),
   (shown_regions + [.summary.regions_total // empty] | .[]
-   | [.account_id, .profile, .region, .status, .total, .compliant, .non_compliant, .unknown, (.pct_compliant // ""), .with_pending, .pending_total, .errors] | @csv);
+   | [.account_id, .profile, .region, .status, .total, .compliant, .non_compliant, .unknown, (.pct_compliant // ""), .with_pending, .pending_total, .errors] | csvline);
 # csv_accounts: one row per account.
 def csv_accounts:
   (["account_id","profile","collected_utc","source_file","regions_with_databases","total","compliant","non_compliant","unknown","pct_compliant","servers_with_pending_maintenance","past_standard_support","aws_errors"] | @csv),
-  (acct_rows[] | [.account_id, .profile, .collected_utc, (.source // ""), .regions_with_databases, .total, .compliant, .non_compliant, .unknown, (.pct_compliant // ""), .with_pending, .past_standard_support, .errors] | @csv);
+  (acct_rows[] | [.account_id, .profile, .collected_utc, (.source // ""), .regions_with_databases, .total, .compliant, .non_compliant, .unknown, (.pct_compliant // ""), .with_pending, .past_standard_support, .errors] | csvline);
 # alert: compact JSON payload for webhooks.
 def alert: {summary: (.summary | {total, compliant, non_compliant, unknown, pct_compliant, max_behind, errors}),
             regions: (ro | {checked, with_databases, empty, error}),
