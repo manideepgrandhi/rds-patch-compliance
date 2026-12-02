@@ -6,6 +6,10 @@
 # Usage: tests/run_tests.sh [-k]   (-k keeps the temp output dir)
 set -uo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+SHIPPED_EXC="$HERE/../compliance_exceptions.conf"   # shipped comments-only; comments only = feature off
+[[ -f "$SHIPPED_EXC" ]] || { echo "GUARD: $SHIPPED_EXC is missing (it ships with the script)"; exit 2; }
+if grep -qE '^[[:space:]]*[^#[:space:]]' "$SHIPPED_EXC"; then
+    echo "GUARD: $SHIPPED_EXC has an active (uncommented) entry; the tests would apply it. Comment it out and re-run."; exit 2; fi
 REPO_SCRIPT="$HERE/../rds_patch_compliance_report.sh"
 LIBJQ="$HERE/../lib/compliance.jq"
 OUT="$(mktemp -d /tmp/rpc_tests.XXXXXX)"
@@ -749,10 +753,18 @@ xbad exc_dup 'duplicate entry for 111111111111 Good-DB \(patch\), already on lin
 printf '111111111111 | db1 | patch | 2028-02-29 | leap day ok\n111111111111 | db1 | backup | 2027-01-01 | other scope, not a duplicate\n' >"$EX/nodup.conf"
 t exc_nodup 0 fleet -P prod -r us-east-1 -F json --exceptions "$EX/nodup.conf"
 t exc_nofile 1 fleet -P prod -r us-east-1 --exceptions "$EX/does-not-exist.conf"; has exc_nofile err 'Exceptions file not readable'
-# default: compliance_exceptions.conf next to the script (a copy of the tool), absent = off; config key exceptions =
+# default: compliance_exceptions.conf next to the script (a copy of the tool): absent or comments-only = off;
+# a real file still applies. config key exceptions =
 TC="$OUT/toolcopy"; mkdir -p "$TC"; cp -r "$HERE/../rds_patch_compliance_report.sh" "$HERE/../lib" "$TC/"; cp "$BASE_CONF" "$TC/rds_patch_compliance_report.conf"
 PATH="$NOAWS:$PATH" RDS_PCR_NOW=1791000000 "$TC/rds_patch_compliance_report.sh" --merge "$SD1" -F json -o "$EX/def0" 2>"$EX/def0.err"
 chk "exc default: no file next to the script -> off" jq -e '.summary | has("exceptions") | not' "$EX"/def0/*.json
+cp "$SHIPPED_EXC" "$TC/compliance_exceptions.conf"
+PATH="$NOAWS:$PATH" RDS_PCR_NOW=1791000000 "$TC/rds_patch_compliance_report.sh" --merge "$SD1" -F json -o "$EX/def_ship" 2>"$EX/def_ship.err"
+chk "exc: shipped comments-only file -> off" jq -e '.summary | has("exceptions") | not' "$EX"/def_ship/*.json
+chk "exc: comments-only file: output byte-identical to no file" bash -c "cmp -s \"$EX\"/def0/*.json \"$EX\"/def_ship/*.json"
+rm -f "$TC/compliance_exceptions.conf"
+PATH="$NOAWS:$PATH" RDS_PCR_NOW=1791000000 "$TC/rds_patch_compliance_report.sh" --merge "$SD1" --exceptions "$SHIPPED_EXC" -F json -o "$EX/def_ship_cli" 2>"$EX/def_ship_cli.err"
+chk "exc: --exceptions of a comments-only file -> off, byte-identical to no file" bash -c "jq -e '.summary | has(\"exceptions\") | not' \"$EX\"/def_ship_cli/*.json && cmp -s \"$EX\"/def0/*.json \"$EX\"/def_ship_cli/*.json"
 cp "$EX/ok.conf" "$TC/compliance_exceptions.conf"
 PATH="$NOAWS:$PATH" RDS_PCR_NOW=1791000000 "$TC/rds_patch_compliance_report.sh" --merge "$SD1" -F json -o "$EX/def1" 2>"$EX/def1.err"
 chk "exc default: compliance_exceptions.conf next to the script is used" jq -e '.summary.exceptions.applied == 3' "$EX"/def1/*.json

@@ -136,7 +136,7 @@ Usage: $SCRIPT_NAME [options]
       --exceptions FILE     Compliance exceptions file (v1.6.0), passed to the full report.
                             A listed NON-COMPLIANT server (scope patch) shows COMPLIANT (EXCEPTION) and counts
                             as compliant until the expiry date. UNKNOWN stays UNKNOWN; the exception is still listed.
-                            Empty in the conf = compliance_exceptions.conf next to the scripts, if present.  [exceptions = $(cur EXC_FILE)]
+                            Empty in the conf = compliance_exceptions.conf next to the scripts (shipped; comments only = off).  [exceptions = $(cur EXC_FILE)]
       --alert-email ADDR    E-mail the summary (sendmail: HTML + text + attachments; mail/mailx: text only)  [repeatable]
                             [alert_emails = $(cur ALERT_EMAILS)]
       --alert-webhook URL   POST the summary to a webhook (curl)  [repeatable]  [alert_webhooks = $(cur ALERT_WEBHOOKS)]

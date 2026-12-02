@@ -94,7 +94,7 @@ A region that was denied, or a failed discovery probe, is listed under ERRORS in
 - [EXAMPLES.md](EXAMPLES.md): usage examples with sample output.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): what happens when you run the scripts, a flow diagram, and the use of every file and function.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release. Also on the [What's new](https://manideepgrandhi.github.io/rds-patch-compliance/) page.
-- [compliance_exceptions.conf.example](compliance_exceptions.conf.example): template for marking approved exceptions (see [Compliance exceptions](REFERENCE.md#compliance-exceptions-v160)).
+- [compliance_exceptions.conf](compliance_exceptions.conf): approved exceptions (see [Compliance exceptions](REFERENCE.md#compliance-exceptions-v160)). The shipped file has one commented example, so no exception is active.
 - [samples/](samples/): checked-in example reports from the test mock.
 
 Sibling tools: [RDS_Pending_Maintenance](https://github.com/manideepgrandhi/DBA/tree/main/AWS/RDS_Pending_Maintenance) shows *what maintenance is pending and when*; [RDS_Patch_Runner](https://github.com/manideepgrandhi/DBA/tree/main/AWS/RDS_Patch_Runner) *applies* it to one cluster safely. This tool answers *how far behind are we on minor versions*.
