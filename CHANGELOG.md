@@ -5,6 +5,8 @@ Releases from v1.3.1 on have a published release zip. Earlier history (v1.0.0–
 
 ## Unreleased
 
+- Account IDs that start with 0 (and any other all-digit cell with a leading zero) are written in the CSV as an Excel text formula (`="011111111111"`) so Excel keeps the leading zeros. This applies to the script CSV (including the regions CSV), the summary CSVs, and the HTML page Export CSV. The formula-injection guard and date-safe cells are unchanged.
+- The alert e-mail lists exception servers at the top (account, server, expiry, actual status, flag if any, and reason), then any unmatched lines, before the NON-COMPLIANT table. This appears whenever an exceptions file is in use, in both the HTML and the text body. No new conf setting.
 - The exceptions file now ships as `compliance_exceptions.conf` (no `.example` suffix), with one commented example line so no exception is active. A comments-only file loads cleanly and the report is the same as before. To apply an exception, uncomment or add a line. If you already keep a real exceptions file under that name, keep your entries: `git pull` may conflict.
 
 ## 1.8.2

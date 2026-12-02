@@ -99,6 +99,9 @@ vct 10.11.10 1 10.11.9;  vct 1.3.10.0 1 1.3.4.0
 mj postgres 16.4 16; mj postgres 9.6.24 9.6; mj aurora-postgresql 15.10 15; mj mysql 8.0.36 8.0; mj aurora-mysql 8.0.mysql_aurora.3.05.2 8.0
 mj sqlserver-se 15.00.4410.1.v1 15.00; mj oracle-ee 19.0.0.0.ru-2025-01.rur-2025-01.r1 19; mj docdb 5.0.0 5.0; mj neptune 1.3.2.1 1.3
 
+echo "== csv excel text for leading-zero account IDs"
+chk "csv excel text (jq csv / csv_regions / csv_nc and page JS csvCell)" python3 "$HERE/check_csv_excel.py"
+
 echo "== oracle patch lines + same-major safety net (MOCK_SCENARIO=oracle)"
 O=19.0.0.0.ru-
 t ora 0 oracle -P prod -r us-east-1 -F json -v
@@ -932,9 +935,31 @@ em em_hook 0 fleet "${P2[@]}" -F text,csv -o "$SMD/rep4" --alert-webhook "$HOOK"
 chk "slack payload: full text report + 'Report files:' paths (unchanged)" bash -c "grep . '$OUT/webhook.txt' | tail -1 | jq -e '(.text | contains(\"PER ENGINE / MAJOR VERSION\")) and (.text | contains(\"Report files:\")) and (.text | contains(\"$SMD/rep4/\"))' >/dev/null"
 chk "the e-mail of the same run has no report paths" bash -c "python3 '$MAILPY' part '$SMD/em_hook.eml' text | grep -qF '$SMD' && exit 1 || exit 0"
 
+# Exception list in the alert e-mail. em() freezes the clock at 21 Sep; these dates are relative to 3 Oct 2026.
+# Live prod scan (same accounts as SD1): --merge exits before send_alerts, so it would never write an .eml.
+emx() {   # like em, but with the exceptions clock (RDS_PCR_NOW=1791000000)
+    local name="$1"; shift
+    SENDMAIL_MSG="$SMD/$name.eml" SENDMAIL_ARGS="$SMD/$name.args" PATH="$SMD/bin:$PATH" RDS_PCR_NOW=1791000000 t "$name" "$@"
+}
+emx em_exc_list 0 fleet -P prod -r us-east-1,ap-south-1 --exceptions "$EX/ok.conf" -F json --alert-email dba@example.com
+python3 "$MAILPY" part "$SMD/em_exc_list.eml" text >"$SMD/em_exc_list.txt"
+python3 "$MAILPY" part "$SMD/em_exc_list.eml" html >"$SMD/em_exc_list.html"
+chk "em_exc_list text: heading and counts" bash -c "grep -q '^Exception servers (5):$' '$SMD/em_exc_list.txt' && grep -q '3 applied (counted as compliant); expiring soon or no longer needed: 3; expired: 1' '$SMD/em_exc_list.txt'"
+chk "em_exc_list text: applied / flag / expired / unmatched lines" bash -c "grep -q 'legacy-aurora-pg12 until 2026-12-31, actual NON-COMPLIANT: Decommission Dec 2026 (CHG-1)' '$SMD/em_exc_list.txt' && grep -q 'inv-mysql until 2026-10-10, actual NON-COMPLIANT \[expiring soon\]: Vendor app pinned | owner: dba' '$SMD/em_exc_list.txt' && grep -q 'billing-pg until 2027-03-01, actual COMPLIANT \[no longer needed\]: Freeze <b>q1</b>' '$SMD/em_exc_list.txt' && grep -q 'hr-sql until 2026-10-02, actual NON-COMPLIANT, EXPIRED (evaluated normally): Old waiver' '$SMD/em_exc_list.txt' && grep -q 'line 8: 111111111111 ghost-db matched no server' '$SMD/em_exc_list.txt'"
+chk "exc list sits above the NON-COMPLIANT table (text)" python3 -c "t=open('$SMD/em_exc_list.txt',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('NON-COMPLIANT servers'); assert a>=0 and b>a, (a,b)"
+emx em_exc_html 0 fleet -P prod -r us-east-1,ap-south-1 --exceptions "$EX/ok.conf" -F json --alert-email dba@example.com
+python3 "$MAILPY" part "$SMD/em_exc_html.eml" html >"$SMD/em_exc_html.html"
+chk "em_exc_html: heading, counts, escaped reason, unmatched" bash -c "grep -q 'Exception servers (5)' '$SMD/em_exc_html.html' && grep -q '3 applied (counted as compliant); expiring soon or no longer needed: 3; expired: 1' '$SMD/em_exc_html.html' && grep -q 'legacy-aurora-pg12 until 2026-12-31, actual NON-COMPLIANT: Decommission Dec 2026 (CHG-1)' '$SMD/em_exc_html.html' && grep -q 'Freeze &lt;b&gt;q1&lt;/b&gt;' '$SMD/em_exc_html.html' && ! grep -q 'Freeze <b>q1</b>' '$SMD/em_exc_html.html' && grep -q 'line 8: 111111111111 ghost-db matched no server' '$SMD/em_exc_html.html'"
+chk "exc list sits above the NON-COMPLIANT table (HTML)" python3 -c "t=open('$SMD/em_exc_html.html',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('NON-COMPLIANT servers'); assert a>=0 and b>a, (a,b)"
+emx em_exc_always 0 fleet -P prod -r us-east-1,ap-south-1 --exceptions "$EX/all.conf" -F json --alert-email dba@example.com --alert-on always
+python3 "$MAILPY" part "$SMD/em_exc_always.eml" text >"$SMD/em_exc_always.txt"
+chk "em_exc_always: list still shown, and no NON-COMPLIANT table, when every failure is excepted" bash -c "grep -q '^Exception servers (' '$SMD/em_exc_always.txt' && ! grep -q '^NON-COMPLIANT servers' '$SMD/em_exc_always.txt'"
+chk "exc list sits above the remaining UNKNOWN table when all NON-COMPLIANT are excepted" python3 -c "t=open('$SMD/em_exc_always.txt',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('UNKNOWN'); assert a>=0 and b>a, (a,b)"
 
-# Compare two report directories. The only allowed difference is the tool version
-# (1.7.1 in the v1.7.1 release vs 1.8.2 now: HTML footer and the JSON version field).
+
+# Compare two report directories. Allowed differences: the tool version
+# (1.7.1 in the v1.7.1 release vs 1.8.2 now: HTML footer and the JSON version field)
+# and the inlined csvCell() in the HTML page JS (Excel text wrap for leading-zero IDs).
 # Extra file names after the two directories (e.g. run.log) are ignored on both sides.
 same_dirs_except_ver() {
     python3 - "$@" <<'CMPY'
@@ -943,6 +968,7 @@ import re, sys, pathlib
 def norm(b):
     b = re.sub(rb"(rds_patch_compliance_(?:report|summary)\.sh v)1\.\d+\.\d+", rb"\1X.Y.Z", b)
     b = re.sub(rb'("version": ")1\.\d+\.\d+"', rb'\1X.Y.Z"', b)
+    b = re.sub(rb"function csvCell\(x\)\{.*?return s;\}", rb"function csvCell(x){/*norm*/}", b, flags=re.S)
     return b
 
 old, new, *skip = sys.argv[1:]
@@ -964,7 +990,7 @@ CMPY
 }
 export -f same_dirs_except_ver
 
-echo "== v1.8.0: report files match the v1.7.1 release (same data; only the tool version may differ)"
+echo "== v1.8.0: report files match the v1.7.1 release (same data; only the tool version and csvCell may differ)"
 if git -C "$HERE/.." rev-parse -q --verify 'v1.7.1^{commit}' >/dev/null 2>&1; then
     # v1.7.1 itself uses $label and cannot produce the baseline on jq 1.6.
     if [[ "$(jq --version 2>&1)" == jq-1.6* ]]; then
@@ -979,13 +1005,13 @@ if git -C "$HERE/.." rev-parse -q --verify 'v1.7.1^{commit}' >/dev/null 2>&1; th
         ( cd "$OUT/cmp_n_$scen" && RDS_PCR_NOW=1790000000 MOCK_SCENARIO=$scen "$NEW/rds_patch_compliance_report.sh" -P prod,nonprod -A -F csv,html,text,json -o "$OUT/cmp_n_$scen/r" ) >/dev/null 2>&1
         nf="$(find "$OUT/cmp_o_$scen" -type f | wc -l)"
         chk "v1.7.1 vs new ($scen): at least 5 files" test "$nf" -ge 5
-        chk "v1.7.1 vs new ($scen): same names; identical apart from the 1.8.2 version string" same_dirs_except_ver "$OUT/cmp_o_$scen" "$OUT/cmp_n_$scen/r"
+        chk "v1.7.1 vs new ($scen): same names; identical apart from the 1.8.2 version string and csvCell" same_dirs_except_ver "$OUT/cmp_o_$scen" "$OUT/cmp_n_$scen/r"
     done
     # formats / output_dir / prefix / tz taken from the shipped conf (no -F / -o on the command line)
     rm -rf "$OUT/cmp_c_o" "$OUT/cmp_c_n"; mkdir -p "$OUT/cmp_c_n"
     ( RDS_PCR_NOW=1790000000 MOCK_SCENARIO=fleet "$OLD/rds_patch_compliance_report.sh" --config "$OUT/names_only.conf" -P prod,nonprod -r us-east-1,ap-south-1 -F csv,html,text -o "$OUT/cmp_c_o" --tz Asia/Kolkata --prefix rds_patch_compliance -l "$OUT/cmp_c_o.log" ) >/dev/null 2>&1
     ( cd "$OUT/cmp_c_n" && RDS_PCR_NOW=1790000000 MOCK_SCENARIO=fleet "$NEW/rds_patch_compliance_report.sh" -P prod,nonprod -r us-east-1,ap-south-1 ) >/dev/null 2>&1
-    chk "v1.7.1 with flags vs new with the shipped conf only: identical apart from the 1.8.2 version string" same_dirs_except_ver "$OUT/cmp_c_o" "$OUT/cmp_c_n/reports" run.log
+    chk "v1.7.1 with flags vs new with the shipped conf only: identical apart from the 1.8.2 version string and csvCell" same_dirs_except_ver "$OUT/cmp_c_o" "$OUT/cmp_c_n/reports" run.log
     # Slack and JSON webhook payloads are the same as before
     for fmtw in slack json; do
         : >"$OUT/webhook.txt"; rm -rf "$OUT/cmp_w"; mkdir -p "$OUT/cmp_w"

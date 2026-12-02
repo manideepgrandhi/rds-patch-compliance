@@ -125,7 +125,7 @@ cd ~/rds-patch-compliance
 
 **Merged report.** It has the totals, a **Per account** table, a **Per region** table by account and region with an **All regions** total, and a **Merged inputs** note listing each file (collected time, accounts, used or superseded). The header shows region **counts** only, never names, and empty regions get no row.
 
-**Filters (every HTML report).** There are dropdowns for account (number and name), region, engine and status, plus a DB-name search. The cards, **Per account** and **Per region** tables recompute for the filtered servers. **Export CSV** saves the filtered rows: RFC 4180 quoting, UTF-8 BOM, and cells starting with `= + - @` are prefixed with `'` so Excel does not run them as formulas. With `--non-compliant-only`, only the shown rows are in the page.
+**Filters (every HTML report).** There are dropdowns for account (number and name), region, engine and status, plus a DB-name search. The cards, **Per account** and **Per region** tables recompute for the filtered servers. **Export CSV** saves the filtered rows: RFC 4180 quoting, UTF-8 BOM, and cells starting with `= + - @` are prefixed with `'` so Excel does not run them as formulas. Account IDs that start with 0 are written as `="011111111111"` so Excel keeps the leading zeros (the same rule is used in the script CSV and the summary CSVs). With `--non-compliant-only`, only the shown rows are in the page.
 
 ![Merged HTML report: 3 accounts, filters, per account and per region tables](docs/sample_merged_html.png)
 
@@ -402,7 +402,7 @@ Set `alert_emails` / `alert_webhooks` in the conf (or `--alert-email` / `--alert
 
 * **E-mail with `sendmail`** (checked first): an HTML message with a plain-text copy, and two short-named attachments, `patch_compliance_YYYY-MM-DD.html` (the full report) and `patch_compliance_YYYY-MM-DD.csv` (the per-server CSV). The regions CSV is never attached. Choose with `attach_html`, `attach_csv`, `attach_prefix` (or `--attach-html`, `--attach-csv`, `--attach-prefix`).
 * **E-mail with only `mail` / `mailx`**: the text summary alone, no HTML, no attachments.
-* **What the e-mail shows**: a status banner (NON-COMPLIANT / ERRORS / COMPLIANT), cards (Resources, Compliant, Non-compliant, Unknown, Pending), the rule, then a table of the NON-COMPLIANT servers, one of the UNKNOWN servers, and one of AWS errors (regions that may be incomplete). Columns: Account, Server (with region), Engine, Current to target, Reason. Pending maintenance is only a count (details are in the HTML report). Report file paths are not in the e-mail; they print on the screen.
+* **What the e-mail shows**: a status banner (NON-COMPLIANT / ERRORS / COMPLIANT), cards (Resources, Compliant, Non-compliant, Unknown, Pending), the rule, a list of exception servers when an exceptions file is in use, then a table of the NON-COMPLIANT servers, one of the UNKNOWN servers, and one of AWS errors (regions that may be incomplete). The exception list sits above the NON-COMPLIANT table: one line per server (account, server, expiry, actual status, flag if any, reason), then any unmatched exception lines. No new conf setting. Columns in the tables: Account, Server (with region), Engine, Current to target, Reason. Pending maintenance is only a count (details are in the HTML report). Report file paths are not in the e-mail; they print on the screen.
 * The mail command is stopped after `mail_timeout` seconds (default 60).
 * **Slack / generic webhook** payloads are unchanged: the full text report, cut at `slack_max_chars`.
 
