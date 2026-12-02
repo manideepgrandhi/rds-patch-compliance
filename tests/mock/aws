@@ -21,7 +21,8 @@ Profiles: prod -> 111111111111 (us-east-1 fleet), nonprod -> 222222222222 (ap-so
 import json, os, sys
 from datetime import datetime, timedelta, timezone
 
-NOW = datetime.now(timezone.utc)
+# Honour the test clock so lifecycle dates stay in step with the script (RDS_PCR_NOW).
+NOW = datetime.fromtimestamp(int(os.environ["RDS_PCR_NOW"]), timezone.utc) if os.environ.get("RDS_PCR_NOW") else datetime.now(timezone.utc)
 SCEN = os.environ.get("MOCK_SCENARIO", "fleet")
 
 
