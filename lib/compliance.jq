@@ -492,20 +492,28 @@ def text:
 def cols: ["account_id","profile","region","resource_type","identifier","members","engine","major_version","current_version","latest_minor_version",
            "versions_behind","newer_versions","default_auto_upgrade_target","compliance_status","auto_minor_upgrade","standard_support_end","extended_support_end","support_flag",
            "pending_actions_count","pending_actions","deprecated_version","maint_window_utc","maint_window_ist"];
+# csvcell: one CSV value as a string. All-digit values with a leading zero (e.g. AWS
+# account ID 011111111111) become ="..." so Excel keeps the zeros. The formula-injection
+# guard on free-text exception fields is applied before this, so it cannot mangle the wrap.
+def csvcell:
+  if . == null then ""
+  elif type == "array" then join(" ")
+  elif type == "string" and test("^0[0-9]+$") then "=\"\(.)\""
+  else . end;
 # csv (mode csv): per-server CSV; free-text exception fields get a formula guard.
 def csv:
   . as $r
   | (cols + ["next_maintenance","days_until_maintenance","global_cluster","global_role","account_name"] + exc_cols | @csv),
     ($r.rows[] | . as $x | ([cols[] | if . == "compliance_status" then ($x | exc_label) else $x[.] end] | map(if type == "array" then join(" ") elif . == null then "" else . end))
        + [($x.next_maintenance // ""), ($x.days_until_maintenance // ""), ($x.global_cluster // ""), ($x.global_role // ""), ($x.account_name // "")]
-       + [exc_cols[] | ($x[.] // "") | if test("^[=+@\t\r-]") then "'" + . else . end] | @csv);   # free-text reason: formula guard
+       + [exc_cols[] | ($x[.] // "") | if test("^[=+@\t\r-]") then "'" + . else . end] | map(csvcell) | @csv);   # free-text reason: formula guard
 # csv_regions (mode csv_regions): region breakdown CSV (regions with databases or errors + an ALL row).
 def csv_regions:
   [["account_id","account_id"],["profile","profile"],["region","region"],["status","status"],["total","total"],["compliant","compliant"],
    ["non_compliant","non_compliant"],["unknown","unknown"],["pct_compliant","pct_compliant"],["servers_with_pending_maintenance","with_pending"],
    ["pending_actions","pending_total"],["past_standard_support","past_standard_support"],["aws_errors","errors"],
    ["probe_instances_max20","probe_instances"],["probe_clusters_max20","probe_clusters"]] as $c
-  | ($c | map(.[0]) | @csv), ((shown_regions + [.summary.regions_total])[] | . as $x | [$c[] | $x[.[1]] | if . == null then "" else . end] | @csv);
+  | ($c | map(.[0]) | @csv), ((shown_regions + [.summary.regions_total])[] | . as $x | [$c[] | $x[.[1]] | if . == null then "" else . end] | map(csvcell) | @csv);
 # json_out (mode json): the finalized report as is; alert (mode alert): compact payload for webhooks.
 def json_out: .;
 def alert: {summary: .summary, non_compliant: [.rows[] | select(.compliance_status == "NON-COMPLIANT") | {account_id, region, identifier, engine, current_version, latest_minor_version, versions_behind}], errors: .errors};
