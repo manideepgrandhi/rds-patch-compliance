@@ -134,7 +134,7 @@ Usage: $SCRIPT_NAME [options]
                             -P / -r / -A / --no-discover / --probe-parallel / -e / -i / --save-data do not apply.
       --fail-on-noncompliant  Exit 5 when any NON-COMPLIANT server is found  [fail_on_noncompliant = $(cur FAIL_ON_NC)]
       --exceptions FILE     Compliance exceptions file (v1.6.0), passed to the full report.
-                            A listed NON-COMPLIANT server (scope patch) shows COMPLIANT (EXCEPTION) and counts
+                            A listed NON-COMPLIANT server shows COMPLIANT (EXCEPTION) and counts
                             as compliant until the expiry date. UNKNOWN stays UNKNOWN; the exception is still listed.
                             Empty in the conf = compliance_exceptions.conf next to the scripts (shipped; comments only = off).  [exceptions = $(cur EXC_FILE)]
       --alert-email ADDR    E-mail the summary (sendmail: HTML + text + attachments; mail/mailx: text only)  [repeatable]
@@ -499,8 +499,9 @@ send_email() {
         fi
         printf -- '--%s\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n' "$alt"
         cat -- "$text"
-        printf -- '\n--%s\nContent-Type: text/html; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n' "$alt"
-        cat -- "$html"
+        # base64 (like the attachments): SMTP relays wrap lines over ~998 bytes and would split HTML mid-word
+        printf -- '\n--%s\nContent-Type: text/html; charset=UTF-8\nContent-Transfer-Encoding: base64\n\n' "$alt"
+        base64 <"$html"
         printf -- '\n--%s--\n' "$alt"
         if (( ${#atts[@]} )); then
             for a in "${atts[@]}"; do mime_attach "$mixed" "$a"; done

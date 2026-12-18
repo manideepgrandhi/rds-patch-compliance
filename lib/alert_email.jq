@@ -3,8 +3,25 @@
 # Args:  $mode (text|html), $host, $tool (e.g. "rds_patch_compliance_report.sh v1.8.3"), $when (footer timestamp).
 # The named constants below are typography only (same colours as the HTML report); every setting still comes
 # from the conf file / CLI, never from this file.
+# A "What to do" box is always shown at the top (see td_lines).
 # The e-mail lists what needs action: NON-COMPLIANT servers, UNKNOWN servers and AWS errors (regions that may be
 # incomplete). Pending maintenance appears as a count only; the HTML report has the details.
+# ---- "What to do" box (always shown, no counts, no new setting) ----
+# Four fixed instruction lines, the same on every run whatever the server statuses.
+def td_lines:
+  "NON-COMPLIANT: patch the server to the target version shown in the table (or add a dated exception if patching is deferred).",
+  "UNKNOWN: check the reason shown (or AWS errors) and re-run once the server or region is reachable.",
+  "Pending maintenance: open the attached HTML report's Pending maintenance tab to review and schedule actions.",
+  "Exception servers: renew or remove any expiring, expired, or no-longer-needed exception before it lapses.";
+def text_todo:
+  ("What to do:", (td_lines | "  " + .), "");
+def html_todo:
+  "<tr><td style=\"padding:16px 20px 0;\">\n"
+  + "<div style=\"background:#f8fafc;border:1px solid #d0d5dd;border-left:4px solid #1f5fa8;border-radius:4px;padding:10px 14px;font-size:13px;line-height:1.5;\">\n"
+  + "<div style=\"font-weight:700;margin-bottom:4px;\">What to do</div>\n"
+  + "<ul style=\"margin:0;padding-left:18px;\">\n"
+  + ([td_lines] | map("<li style=\"margin:0 0 3px;\">\(. | @html)</li>") | join("\n"))
+  + "\n</ul>\n</div>\n</td></tr>\n";
 def dash: if . == null or . == "" then "—" else . end;
 def rpad($w): tostring + (" " * ([0, $w - (tostring | length)] | max));
 def plural($n; $one; $many): if $n == 1 then $one else $many end;
@@ -111,29 +128,41 @@ def text_exc($names):
        (exc_unmatched[] | "  " + .),
        "")
   end;
+# HTML exception line: account label and server in bold purple, the flag as a badge, the rest in normal dark text.
+# Amber badge for "expiring soon" / "no longer needed"; solid red badge for an expired exception.
+def exc_badge($bg; $fg; $bd; $t):
+  "<span style=\"display:inline-block;padding:0 6px;border-radius:3px;font-size:11px;font-weight:700;white-space:nowrap;background:\($bg);color:\($fg);border:1px solid \($bd);\">\($t | @html)</span>";
+def html_exc_flag:
+  if .exception == "expired" then ", " + exc_badge("#b3261e"; "#ffffff"; "#b3261e"; "EXPIRED (evaluated normally)")
+  elif (.exception_flag // "") != "" then " " + exc_badge("#fff3c4"; "#7a5200"; "#f0d58c"; "[\(.exception_flag)]")
+  else "" end;
+def html_exc_line($names):
+  "<b style=\"color:#5b2d91;\">\("\(lab($names; .account_id)) \(.identifier)" | @html)</b> until \(.exception_expires), actual \(.actual_status | @html)\(html_exc_flag): \(.exception_reason | @html)";
 def html_exc($names):
   if exc_on | not then "" else
     exc_items as $xs
     | exc_unmatched as $u
-    | "<tr><td style=\"padding:8px 20px 16px;font-size:14px;line-height:1.5;\">\n"
-    + "<div style=\"font-weight:700;margin-bottom:4px;\">Exception servers (\($xs | length))</div>\n"
+    | "<tr><td style=\"padding:8px 20px 16px;\">\n"
+    + "<div style=\"background:#f5f0ff;border:1px solid #d9c8f5;border-left:4px solid #6b3fa0;border-radius:4px;padding:10px 14px;font-size:14px;line-height:1.5;color:#1d2939;\">\n"
+    + "<div style=\"font-weight:700;margin-bottom:4px;color:#5b2d91;\">Exception servers (\($xs | length))</div>\n"
     + "<div style=\"font-size:12px;color:#667085;margin-bottom:8px;\">\(exc_counts_line | @html)</div>\n"
     + (if ($xs | length) == 0 and ($u | length) == 0 then
          "<div>No exception servers in this report.</div>\n"
        else
-         ($xs | map("<div style=\"margin:0 0 4px;\">\(exc_line($names) | @html)</div>") | join("\n"))
+         ($xs | map("<div style=\"margin:0 0 4px;\">\(html_exc_line($names))</div>") | join("\n"))
          + (if ($u | length) > 0 then
              "\n" + ($u | map("<div style=\"font-size:12px;color:#667085;margin:4px 0 0;\">\(. | @html)</div>") | join("\n"))
            else "" end)
          + "\n"
        end)
-    + "</td></tr>\n"
+    + "</div>\n</td></tr>\n"
   end;
 
 def text_body($names; $lim):
   status_word as $st
   | (nc_rows($names; $lim)) as $nc | un_rows($names) as $un | error_rows($names) as $er
-  | ("RDS patch compliance: \($st)",
+  | (text_todo,
+     "RDS patch compliance: \($st)",
      "\(.summary.non_compliant) non-compliant of \(.summary.total) servers, \(.summary.pct_compliant)% compliant",
      "",
      "Accounts: \(acct_list)",
@@ -163,9 +192,9 @@ def html_table($title; $rows; $names):
     + "<tr><td style=\"padding:0 20px 16px;\">\n"
     + "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;width:100%;table-layout:fixed;\">\n"
     + "<col style=\"width:16%\"><col style=\"width:16%\"><col style=\"width:17%\"><col style=\"width:26%\"><col style=\"width:25%\">\n"
-    + "<thead><tr>" + th("Account") + th("Server") + th("Engine") + th("Current → target") + th("Reason") + "</tr></thead>\n"
+    + "<thead><tr>\n" + th("Account") + "\n" + th("Server") + "\n" + th("Engine") + "\n" + th("Current → target") + "\n" + th("Reason") + "\n" + "\n</tr></thead>\n"
     + "<tbody>\n"
-    + ($rows | map("<tr>" + acct_cell($names) + (if .server == "" then server_cell_err else server_cell end) + td_plain(.engine | dash | @html) + ver_cell + td_plain(.reason | @html) + "</tr>") | join("\n"))
+    + ($rows | map("<tr>\n" + acct_cell($names) + "\n" + (if .server == "" then server_cell_err else server_cell end) + "\n" + td_plain(.engine | dash | @html) + "\n" + ver_cell + "\n" + td_plain(.reason | @html) + "\n</tr>") | join("\n"))
     + "\n</tbody></table>\n</td></tr>\n"
   end;
 # $lbl not $label: "label" is a keyword in jq 1.6 and cannot be a variable name.
@@ -181,6 +210,7 @@ def html_body($names; $lim):
      + "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f2f4f7;padding:0;\">\n"
      + "<tr><td align=\"center\">\n"
      + "<table role=\"presentation\" width=\"760\" cellspacing=\"0\" cellpadding=\"0\" style=\"width:760px;max-width:760px;background:#ffffff;border:1px solid #d0d5dd;\">\n"
+     + html_todo
      + "<tr><td style=\"padding:16px 20px;background:\($bg);color:#ffffff;\">\n"
      + "<div style=\"font-size:11px;letter-spacing:.04em;text-transform:uppercase;opacity:.9;\">RDS patch compliance</div>\n"
      + "<div style=\"font-size:20px;font-weight:700;margin-top:4px;\">\($st | @html)</div>\n"

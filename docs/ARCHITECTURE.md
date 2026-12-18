@@ -49,9 +49,9 @@ It then calls `load_exceptions`, **before any AWS call**, so a bad exceptions li
 
 - If you passed `--exceptions FILE` (or config `exceptions = FILE`), that file must exist and be readable.
 - If you did not, the script looks for `compliance_exceptions.conf` next to the script. If that file is absent, or present with only comments, exceptions are off (`EXC_JSON=null`) and the reports are unchanged.
-- Format: `account_id | identifier | scope | expires | reason` (all five required). `#` comments and blank lines are ignored. Scope is `patch`, `backup` or `patch,backup`. Identifier is exact (letters, digits, hyphens; no wildcards). Expires is a real calendar date `YYYY-MM-DD` (UTC, last valid day). A duplicate account + identifier + scope, or any other bad line, exits 1 naming `file:line`.
+- Format: `account_id | identifier | expires | reason` (all four required). `#` comments and blank lines are ignored. Legacy 5-field lines with scope `patch` are still accepted; any other scope (`backup`, `patch,backup`, ...) is rejected. Identifier is exact (letters, digits, hyphens; no wildcards). Expires is a real calendar date `YYYY-MM-DD` (UTC, last valid day). A duplicate account + identifier, or any other bad line, exits 1 naming `file:line`.
 
-This tool only uses entries whose scope includes `patch`. A `backup`-only line is accepted (the file is shared with the backup and compliance-report tools) and then ignored here.
+Every accepted entry is a patch exception. The third field decides the format: if it is a `YYYY-MM-DD` date the line is 4-field (the rest is the reason, which may contain `|`); otherwise a line with one more `|` is treated as legacy 5-field and its scope must be `patch`.
 
 ### 3. Choose a path
 
@@ -229,7 +229,7 @@ Release notes live in `CHANGELOG.md` and on the What's new page (`whats-new/`). 
 | `lib/summary.jq` | Rendering only for the summary script (text, HTML, the four CSVs, alert payload). |
 | `lib/compliance_page.js` | Inlined into the HTML report: the two tabs (v1.7.0), filters, cards, engine table, Global / Standalone checkboxes, search, Exceptions filter, Pending maintenance filters, cross-links, CSV export from both tabs. No network. |
 | `rds_patch_compliance_report.conf` | The settings file for both scripts, loaded automatically from the script folder. Every setting is in it with a short comment. Shipped in the release zip. |
-| `lib/alert_email.jq` | Builds the HTML and text e-mail bodies (status banner, cards, the NON-COMPLIANT / UNKNOWN / AWS errors tables). Used by both scripts. |
+| `lib/alert_email.jq` | Builds the HTML and text e-mail bodies (What to do box at the top, status banner, cards, exception servers box, the NON-COMPLIANT / UNKNOWN / AWS errors tables). Used by both scripts. |
 | `compliance_exceptions.conf` | Shipped exceptions file (one commented example, so no exception is active). Auto-loaded from the script folder; comments only = off. Or pass `--exceptions FILE`. |
 | `README.md` | Short user guide: what the tool does, quick start, statuses, most-used settings, and links to the other docs. |
 | `REFERENCE.md` | Full reference: engines, the rule, Oracle patch lines, the report, exceptions, options, IAM, alerts, the settings file, tests and version notes. Shipped in the release zip. |
@@ -446,10 +446,10 @@ An entry applies to a row when all of these are true:
 1. Exceptions are on (a file was loaded).
 2. The entry's `account_id` equals the row's `account_id`.
 3. The entry's `identifier` equals the row's `identifier`, **case-insensitive**. There are no wildcards and no region field: the same name in every region of that account matches.
-4. The entry's scope includes `patch`.
+4. (Always true now: every accepted entry is a patch exception.)
 5. The identifier on the row is the **cluster or standalone instance** id, not a member instance name. Cluster members are not rows, so an exception must use the cluster identifier (for example `legacy-aurora-pg12`, not `legacy-aurora-pg12-1`).
 
-The file allows only one entry per account + identifier + scope; a duplicate stops the run. Matching is therefore unique.
+The file allows only one entry per account + identifier (in either format); a duplicate stops the run. Matching is therefore unique.
 
 ### How it changes status
 
@@ -467,9 +467,9 @@ The file allows only one entry per account + identifier + scope; a duplicate sto
 Example (fake account and names):
 
 ```text
-111111111111 | legacy-aurora-pg12 | patch        | 2026-12-31 | Decommission in December, CHG-1234
-111111111111 | reports-pg         | patch,backup | 2027-03-31 | Vendor-pinned version, INC-77
-222222222222 | dev-docdb          | backup       | 2027-01-31 | Dev cluster, backups only — ignored by this tool
+111111111111 | legacy-aurora-pg12 | 2026-12-31 | Decommission in December, CHG-1234
+111111111111 | reports-pg         | 2027-03-31 | Vendor-pinned version, INC-77
+222222222222 | legacy-mysql       | patch | 2027-01-31 | Legacy 5-field line, still accepted
 ```
 
 ### There is no "No data" status in this tool

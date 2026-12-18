@@ -408,7 +408,7 @@ Output:
 
 ## HTML e-mail alert
 
-With `sendmail` installed the alert is an HTML e-mail with a plain-text copy, the HTML report and the per-server CSV attached (short names, `patch_compliance_YYYY-MM-DD.html` / `.csv`). With only `mail` / `mailx` the text summary alone is sent. Pick the recipients, sender and attachments in the conf (`alert_emails`, `alert_from`, `attach_html`, `attach_csv`, `attach_prefix`) or with the matching options. Screenshot: [docs/sample_alert_email.png](docs/sample_alert_email.png); samples: [html](samples/sample_alert_email.html), [text](samples/sample_alert_email.txt).
+Every alert e-mail starts with a **What to do** box (HTML and plain text) with four fixed action lines. When an exceptions file is in use, the HTML e-mail also shows the exception servers in a light-purple box, with amber badges for expiring soon / no longer needed and a red badge for EXPIRED. With `sendmail` installed the alert is an HTML e-mail with a plain-text copy, the HTML report and the per-server CSV attached (short names, `patch_compliance_YYYY-MM-DD.html` / `.csv`). With only `mail` / `mailx` the text summary alone is sent. Pick the recipients, sender and attachments in the conf (`alert_emails`, `alert_from`, `attach_html`, `attach_csv`, `attach_prefix`) or with the matching options. Screenshot: [docs/sample_alert_email.png](docs/sample_alert_email.png); samples: [html](samples/sample_alert_email.html), [text](samples/sample_alert_email.txt).
 
 ### 10. E-mail when anything is non-compliant (cron, IST); needs `alert_emails` in the conf or `--alert-email`
 
@@ -898,7 +898,7 @@ Output:
 
 ## Exceptions (v1.6.0)
 
-Approved exceptions for servers you know are non-compliant. Same shared file as rds-backup-compliance and rds-compliance-report. A matched, unexpired entry (scope `patch` or `patch,backup`) turns **NON-COMPLIANT** into **Compliant (exception)** / `COMPLIANT (EXCEPTION)`, counts as compliant in every %, and appears in the summary as `COMPLIANT N (incl. X exceptions)`. **UNKNOWN stays UNKNOWN**; the exception is still listed against that server. The HTML gets an Exception column and an Exceptions quick filter (all / exceptions only / non-exceptions / expiring soon or no longer needed / expired). Flags: **expiring soon** (14 days or less), **no longer needed** (already compliant), **exception expired**. CSV columns at the end: `exception`, `exception_reason`, `exception_expires`, `exception_flag`, `actual_status`. The file ships next to the script with one commented example, so no exception is active; comments only (or no file) means the reports are exactly as before. Applied when the report is built (direct scan or `--merge`); `--save-data` files never change. The summary script accepts `--exceptions FILE` and passes it through to the full report.
+Approved exceptions for servers you know are non-compliant. The file holds patch exceptions only. A matched, unexpired entry turns **NON-COMPLIANT** into **Compliant (exception)** / `COMPLIANT (EXCEPTION)`, counts as compliant in every %, and appears in the summary as `COMPLIANT N (incl. X exceptions)`. **UNKNOWN stays UNKNOWN**; the exception is still listed against that server. The HTML gets an Exception column and an Exceptions quick filter (all / exceptions only / non-exceptions / expiring soon or no longer needed / expired). Flags: **expiring soon** (14 days or less), **no longer needed** (already compliant), **exception expired**. CSV columns at the end: `exception`, `exception_reason`, `exception_expires`, `exception_flag`, `actual_status`. The file ships next to the script with one commented example, so no exception is active; comments only (or no file) means the reports are exactly as before. Applied when the report is built (direct scan or `--merge`); `--save-data` files never change. The summary script accepts `--exceptions FILE` and passes it through to the full report.
 
 ### 1. Edit the file
 
@@ -906,12 +906,12 @@ Approved exceptions for servers you know are non-compliant. Same shared file as 
 vi /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf
 ```
 
-One entry per line, all five fields required (`account_id | identifier | scope | expires | reason`). The shipped file already has the notes and one commented example. Uncomment it, or add your own line:
+One entry per line, all four fields required (`account_id | identifier | expires | reason`). Older 5-field lines with scope `patch` are still accepted. The shipped file already has the notes and one commented example. Uncomment it, or add your own line:
 
 ```text
-# account_id | identifier         | scope        | expires    | reason
-# 111111111111 | legacy-aurora-pg12 | patch        | 2026-12-31 | Decommission in December, CHG-1234 (owner: dba-team)
-111111111111 | reports-pg         | patch,backup | 2027-03-31 | Vendor-pinned version, backups by vendor tool | INC-77
+# account_id | identifier         | expires    | reason
+# 111111111111 | legacy-aurora-pg12 | 2026-12-31 | Decommission in December, CHG-1234 (owner: dba-team)
+111111111111 | reports-pg         | 2027-03-31 | Vendor-pinned version, fixed by vendor tool | INC-77
 ```
 
 `expires` is mandatory `YYYY-MM-DD` (UTC), last day the exception applies. `#` comments and blank lines are ignored.
@@ -1012,7 +1012,7 @@ Output:
 
 ### 5. Validation error (run stops, exit 1, before any AWS call)
 
-A missing field, a bad account / scope / date, or a duplicate account + identifier for the same scope stops the run with `file:line`. Real captured output:
+A missing field, a bad account / date, an unsupported scope (`backup`, `patch,backup`, ...), or a duplicate account + identifier stops the run with `file:line`. Real captured output:
 
 Invalid date (2026 is not a leap year):
 
@@ -1020,13 +1020,13 @@ Invalid date (2026 is not a leap year):
 2026-11-09 16:08:06 [ERROR] Exceptions /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf:3: expires '2026-02-29' is not a valid date
 ```
 
-Duplicate (case-insensitive identifier; `patch,backup` collides with an existing `patch` row):
+Duplicate (case-insensitive identifier; a legacy 5-field `patch` line collides with the same 4-field entry):
 
 ```text
-2026-11-09 16:08:06 [ERROR] Exceptions /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf:3: duplicate entry for 111111111111 Good-DB (patch), already on line 2
+2026-11-09 16:08:06 [ERROR] Exceptions /home/cloudshell-user/rds-patch-compliance/compliance_exceptions.conf:3: duplicate entry for 111111111111 Good-DB, already on line 2
 ```
 
-Fix: correct the date to a real `YYYY-MM-DD`, or remove / change the duplicate line so each account + identifier appears at most once per scope (`patch` and `backup` may both be listed, either as two lines or as `patch,backup`).
+Fix: correct the date to a real `YYYY-MM-DD`, or remove / change the duplicate line so each account + identifier appears at most once.
 
 ### 6. Turning exceptions off
 
