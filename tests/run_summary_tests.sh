@@ -226,15 +226,14 @@ chk "merge mode made 0 AWS calls" test ! -e "$OUT/aws_called"
 echo "== v1.6.0: --exceptions passthrough"
 EXS="$OUT/exc"; mkdir -p "$EXS"
 cat >"$EXS/ok.conf" <<'CONF'
-# account_id | identifier | scope | expires | reason
-111111111111 | legacy-aurora-pg12 | patch        | 2026-12-31 | Decommission Dec 2026 (CHG-1)
-111111111111 | inv-mysql          | patch,backup | 2026-10-10 | Vendor app pinned | owner: dba
+# account_id | identifier | expires | reason   (4-field; legacy 5-field patch lines still accepted)
+111111111111 | legacy-aurora-pg12 | 2026-12-31 | Decommission Dec 2026 (CHG-1)
+111111111111 | inv-mysql          | 2026-10-10 | Vendor app pinned | owner: dba
 111111111111 | billing-pg         | patch        | 2027-03-01 | Freeze <b>q1</b>
-111111111111 | hr-sql             | patch        | 2026-10-02 | Old waiver
+111111111111 | hr-sql             | 2026-10-02 | Old waiver
   111111111111|old-aurora-pg11|PATCH|2026-10-03|=Ends today
 
-111111111111 | ghost-db           | patch        | 2027-01-01 | Not there
-111111111111 | analytics-pg       | backup       | 2027-01-01 | Backup only (not applied by the patch tool)
+111111111111 | ghost-db           | 2027-01-01 | Not there
 CONF
 SD="$MG/rds_patch_111111111111_$(TZ=UTC date -d @1790000000 +%Y%m%d).json"
 chk "exc summary: us-east-1 save-data fixture exists" test -s "$SD"
@@ -314,6 +313,9 @@ rm -rf "$SMD/r1"; em em1 0 fleet "${P2[@]}" -F html,csv -o "$SMD/r1" --alert-ema
 chk "mime: alternative { text, html } + patch_compliance_<date>.html and .csv = the summary files" python3 "$MAILPY" mixed "$SMD/em1.eml" "$SMD/r1" --nc 8 --date "$TODAY" --csv-glob '*_noncompliant.csv'
 chk "mime: sendmail -t -oi, From and To headers" bash -c "grep -qx 'ARGS: -t -oi' '$SMD/em1.args' && grep -qx 'From: rds@example.com' '$SMD/em1.eml' && grep -qx 'To: dba@example.com' '$SMD/em1.eml'"
 chk "mime: same body as the full report's e-mail (first line, table)" bash -c "python3 '$MAILPY' part '$SMD/em1.eml' text | grep -q '^RDS patch compliance: NON-COMPLIANT' && python3 '$MAILPY' part '$SMD/em1.eml' html | grep -q 'old-aurora-pg11'"
+chk "summary mime: HTML part sent as base64" bash -c "grep -A1 -x 'Content-Type: text/html; charset=UTF-8' '$SMD/em1.eml' | grep -qx 'Content-Transfer-Encoding: base64'"
+chk "summary mime: no raw line over 998 bytes in the sendmail stream" bash -c "awk '{ sub(/\\r\$/, \"\"); if (length(\$0) > 998) exit 1 }' '$SMD/em1.eml'"
+chk "summary mime: What to do box at the top (text + HTML)" bash -c "python3 '$MAILPY' part '$SMD/em1.eml' text | head -1 | grep -qx 'What to do:' && python3 '$MAILPY' part '$SMD/em1.eml' html | grep -q '>What to do</div>'"
 em em_none 0 fleet "${P2[@]}" -F txt --alert-email dba@example.com --attach-html no --attach-csv no --attach-prefix x
 chk "attach off: multipart/alternative only" python3 "$MAILPY" mixed "$SMD/em_none.eml" --parts none
 em em_pre 0 fleet "${P2[@]}" -F txt --alert-email dba@example.com --attach-prefix acme

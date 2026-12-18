@@ -49,7 +49,7 @@ def check_mixed(a) -> None:
     if types != ["text/plain", "text/html"]:
         fail(f"expected text then html, got {types}")
     text, html = part_text(bodies[0]), part_text(bodies[1])
-    if not text.startswith(f"RDS patch compliance: {a.status}"):
+    if not text.startswith(f"What to do:\n") or f"\nRDS patch compliance: {a.status}\n" not in text:
         fail(f"text start: {text.splitlines()[:1]}")
     if a.nc > 0:
         if f"NON-COMPLIANT servers ({a.nc}):" not in text:

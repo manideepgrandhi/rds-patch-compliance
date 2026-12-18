@@ -306,17 +306,17 @@ With `-o DIR` each format is written to `DIR/<prefix>_[<ACCOUNTID>_]<YYYYmmdd_HH
 
 ## Compliance exceptions (v1.6.0)
 
-Approved exceptions for servers you know are non-compliant (decommission planned, vendor-pinned version, and so on). They come from one shared file, `compliance_exceptions.conf`. rds-patch-compliance, rds-backup-compliance and rds-compliance-report all use the same file and format.
+Approved exceptions for servers you know are non-compliant (decommission planned, vendor-pinned version, and so on). They come from one file, `compliance_exceptions.conf`, which holds patch exceptions only.
 
 ```text
-# account_id | identifier | scope | expires | reason
-111111111111 | legacy-aurora-pg12 | patch        | 2026-12-31 | Decommission in December, CHG-1234
-111111111111 | reports-pg         | patch,backup | 2027-03-31 | Vendor-pinned version | INC-77
+# account_id | identifier | expires | reason
+111111111111 | legacy-aurora-pg12 | 2026-12-31 | Decommission in December, CHG-1234
+111111111111 | reports-pg         | 2027-03-31 | Vendor-pinned version | INC-77
 ```
 
 * **File:** `--exceptions FILE` (config `exceptions = FILE`). The default is [compliance_exceptions.conf](compliance_exceptions.conf) next to the script. The shipped file has one commented example, so no exception is active: comments only (or no file) means the feature is off and the reports are exactly as before. Uncomment or add a line to apply an exception.
-* **Format:** all five fields are required. account_id is 12 digits. The identifier is exact and case-insensitive, with no wildcards and no region. scope is `patch`, `backup` or `patch,backup`. expires is a mandatory `YYYY-MM-DD` (UTC) and is the last day the exception applies. `#` comments and blank lines are ignored.
-* **Validation:** strict. A missing field, a bad account, scope or date, or a duplicate account + identifier for the same scope stops the run (exit 1) with `file:line`.
+* **Format:** all four fields are required. account_id is 12 digits. The identifier is exact and case-insensitive, with no wildcards and no region. expires is a mandatory `YYYY-MM-DD` (UTC) and is the last day the exception applies. The reason may contain `|`. `#` comments and blank lines are ignored. Older 5-field lines with scope `patch` (`account_id | identifier | patch | expires | reason`) are still accepted; a line with any other scope (`backup`, `patch,backup`, ...) is rejected.
+* **Validation:** strict. A missing field, a bad account or date, an unsupported scope, or a duplicate account + identifier (in either format) stops the run (exit 1) with `file:line`.
 * **Matched, not expired:** a **NON-COMPLIANT** server is shown as **Compliant (exception)** and counted as compliant in every %. The evaluated status is kept in `actual_status`. An **UNKNOWN** server stays **UNKNOWN**; the exception is still listed against it (exception fields are filled in) but the status and counts do not change. Flags: **expiring soon** (`exception_warn_days` days or less, default 14) and **no longer needed** (the server is compliant anyway).
 * **Expired:** the server is evaluated normally and flagged **exception expired**. The log warns about expired entries and about entries that match no server.
 * **When applied:** only when the report is built. `--save-data` files never change.
@@ -402,7 +402,7 @@ Set `alert_emails` / `alert_webhooks` in the conf (or `--alert-email` / `--alert
 
 * **E-mail with `sendmail`** (checked first): an HTML message with a plain-text copy, and two short-named attachments, `patch_compliance_YYYY-MM-DD.html` (the full report) and `patch_compliance_YYYY-MM-DD.csv` (the per-server CSV). The regions CSV is never attached. Choose with `attach_html`, `attach_csv`, `attach_prefix` (or `--attach-html`, `--attach-csv`, `--attach-prefix`).
 * **E-mail with only `mail` / `mailx`**: the text summary alone, no HTML, no attachments.
-* **What the e-mail shows**: a status banner (NON-COMPLIANT / ERRORS / COMPLIANT), cards (Resources, Compliant, Non-compliant, Unknown, Pending), the rule, a list of exception servers when an exceptions file is in use, then a table of the NON-COMPLIANT servers, one of the UNKNOWN servers, and one of AWS errors (regions that may be incomplete). The exception list sits above the NON-COMPLIANT table: one line per server (account, server, expiry, actual status, flag if any, reason), then any unmatched exception lines. No new conf setting. Columns in the tables: Account, Server (with region), Engine, Current to target, Reason. Pending maintenance is only a count (details are in the HTML report). Report file paths are not in the e-mail; they print on the screen.
+* **What the e-mail shows**: a **What to do** box at the very top (always shown, HTML and text; four fixed lines: NON-COMPLIANT, UNKNOWN, Pending maintenance, Exception servers), then a status banner (NON-COMPLIANT / ERRORS / COMPLIANT), cards (Resources, Compliant, Non-compliant, Unknown, Pending), the rule, a light-purple **Exception servers** box in the HTML e-mail when an exceptions file is in use (account and server in bold purple; amber badge for expiring soon / no longer needed; red badge for EXPIRED (evaluated normally)), then a table of the NON-COMPLIANT servers, one of the UNKNOWN servers, and one of AWS errors (regions that may be incomplete). The exception list sits above the NON-COMPLIANT table: one line per server (account, server, expiry, actual status, flag if any, reason), then any unmatched exception lines. No new conf setting. Columns in the tables: Account, Server (with region), Engine, Current to target, Reason. Pending maintenance is only a count (details are in the HTML report). Report file paths are not in the e-mail; they print on the screen. The HTML part is sent base64-encoded, and each table cell is on its own line, so SMTP relays cannot wrap a long HTML line and split a word (for example "past standard support").
 * The mail command is stopped after `mail_timeout` seconds (default 60).
 * **Slack / generic webhook** payloads are unchanged: the full text report, cut at `slack_max_chars`.
 

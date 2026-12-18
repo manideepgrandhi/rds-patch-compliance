@@ -173,8 +173,8 @@ Compliance:
                             matching the RDS console Modify page. See REFERENCE.md "Oracle versions".
                             [oracle_any_patch_line = $(cur ORACLE_ANY_LINE)]
       --fail-on-noncompliant  Exit 5 when any NON-COMPLIANT server is found  [fail_on_noncompliant = $(cur FAIL_ON_NC)]
-      --exceptions FILE     Compliance exceptions (v1.6.0): lines "account_id | identifier | scope | expires | reason";
-                            a listed NON-COMPLIANT server (scope patch) shows COMPLIANT (EXCEPTION) and counts as
+      --exceptions FILE     Compliance exceptions (v1.6.0): lines "account_id | identifier | expires | reason";
+                            a listed NON-COMPLIANT server shows COMPLIANT (EXCEPTION) and counts as
                             compliant until the expiry date. UNKNOWN stays UNKNOWN; the exception is still listed.
                             Empty in the conf = compliance_exceptions.conf next to the script (shipped; comments only = off).
                             Any malformed line stops the run. See compliance_exceptions.conf
@@ -513,52 +513,54 @@ filters_text() {
     echo "$out"
 }
 
-# ---------------------------------------------------------------------------- compliance exceptions (shared by
-# rds-patch-compliance, rds-backup-compliance and rds-compliance-report; same file format in all three)
-# compliance_exceptions.conf, one entry per line:  account_id | identifier | scope | expires | reason
-#   all five required; scope patch, backup or patch,backup; expires YYYY-MM-DD (UTC, last valid day); # comments
+# ---------------------------------------------------------------------------- compliance exceptions (patch exceptions only)
+# compliance_exceptions.conf, one entry per line:  account_id | identifier | expires | reason
+#   all four required; expires YYYY-MM-DD (UTC, last valid day); reason may contain |; # comments
+#   legacy 5-field lines "account_id | identifier | patch | expires | reason" are still accepted;
+#   any other scope (backup, patch,backup, ...) is rejected.
 # Strict: any bad line stops the run (exit 1) naming file:line. Applied at report time only (saved data is unchanged).
 # exc_trim VAR_NAME: trim leading and trailing whitespace of the named variable in place.
 exc_trim() { local -n _v="$1"; _v="${_v#"${_v%%[![:space:]]*}"}"; _v="${_v%"${_v##*[![:space:]]}"}"; }
 # load_exceptions: read and strictly validate compliance_exceptions.conf (or --exceptions FILE).
 load_exceptions() {   # -> EXC_JSON: "null" (feature off: no file, or comments only) or a JSON array of entries; EXC_PATH = the file used
-    local f="$EXC_FILE" line n=0 acct id scope exp reason s y m d dim k tsv=""
-    local -a sc=()
+    local f="$EXC_FILE" line n=0 acct id f3 rest scope exp reason y m d dim k tsv="" fmt4="account_id | identifier | expires | reason"
     local -A seen=()
     if [[ -z "$f" ]]; then f="$SCRIPT_DIR/compliance_exceptions.conf"; [[ -f "$f" ]] || return 0; fi
     [[ -f "$f" && -r "$f" ]] || die 1 "Exceptions file not readable: $f"
     while IFS= read -r line || [[ -n "$line" ]]; do
         n=$((n + 1)); line="${line%$'\r'}"
         [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
-        [[ "$line" == *'|'*'|'*'|'*'|'* ]] || die 1 "Exceptions $f:$n: expected 5 fields 'account_id | identifier | scope | expires | reason'"
-        IFS='|' read -r acct id scope exp reason <<<"$line"
-        exc_trim acct; exc_trim id; exc_trim scope; exc_trim exp; reason="${reason//[$'\001'-$'\037']/ }"; exc_trim reason
-        [[ -n "$acct" && -n "$id" && -n "$scope" && -n "$exp" && -n "$reason" ]] \
-            || die 1 "Exceptions $f:$n: missing field (all of account_id, identifier, scope, expires, reason are required)"
+        # at least 3 pipes = 4 fields; the reason (last field) may itself contain |
+        [[ "$line" == *'|'*'|'*'|'* ]] || die 1 "Exceptions $f:$n: expected 4 fields '$fmt4'"
+        IFS='|' read -r acct id f3 rest <<<"$line"
+        exc_trim acct; exc_trim id; exc_trim f3
+        if [[ "$f3" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            exp="$f3"; reason="$rest"                       # 4-field format
+        elif [[ "$rest" == *'|'* ]]; then
+            scope="${f3,,}"; scope="${scope//[[:space:]]/}"  # legacy 5-field: f3 = scope, rest = expires | reason
+            [[ "$scope" == patch ]] || die 1 "Exceptions $f:$n: rds-patch-compliance only supports patch exceptions (no backup or other scopes; got '$f3'). Use: $fmt4"
+            IFS='|' read -r exp reason <<<"$rest"
+            exc_trim exp
+        else
+            die 1 "Exceptions $f:$n: expires must be a date YYYY-MM-DD (got '$f3'); expected 4 fields '$fmt4'"
+        fi
+        reason="${reason//[$'\001'-$'\037']/ }"; exc_trim reason
+        [[ -n "$acct" && -n "$id" && -n "$exp" && -n "$reason" ]] \
+            || die 1 "Exceptions $f:$n: missing field (all of account_id, identifier, expires, reason are required)"
         [[ "$acct" =~ ^[0-9]{12}$ ]] || die 1 "Exceptions $f:$n: account_id must be 12 digits (got '$acct')"
         [[ "$id" =~ ^[A-Za-z][A-Za-z0-9-]{0,62}$ ]] \
             || die 1 "Exceptions $f:$n: identifier '$id' is not a DB instance / cluster identifier (letters, digits, hyphens; no wildcards)"
-        scope="${scope,,}"; scope="${scope//[[:space:]]/}"; IFS=',' read -r -a sc <<<"$scope"
-        (( ${#sc[@]} )) || die 1 "Exceptions $f:$n: scope must be patch, backup or patch,backup"
-        k=""; for s in "${sc[@]}"; do
-            [[ "$s" == patch || "$s" == backup ]] || die 1 "Exceptions $f:$n: scope must be patch, backup or patch,backup (got '$scope')"
-            [[ ",$k," == *",$s,"* ]] && die 1 "Exceptions $f:$n: scope lists '$s' twice"
-            k+="${k:+,}$s"
-        done
-        scope="$k"
         # expires must be a real calendar date: dim = days in that month (leap years included)
         [[ "$exp" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]] || die 1 "Exceptions $f:$n: expires must be a date YYYY-MM-DD (got '$exp'); an expiry date is mandatory"
         y=$((10#${BASH_REMATCH[1]})); m=$((10#${BASH_REMATCH[2]})); d=$((10#${BASH_REMATCH[3]}))
         case "$m" in 1|3|5|7|8|10|12) dim=31 ;; 4|6|9|11) dim=30 ;;
             2) if (( (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 )); then dim=29; else dim=28; fi ;; *) dim=0 ;; esac
         (( m >= 1 && m <= 12 && d >= 1 && d <= dim && y >= 2000 )) || die 1 "Exceptions $f:$n: expires '$exp' is not a valid date"
-        for s in "${sc[@]}"; do
-            # one entry per account + identifier (case-insensitive) + scope; a repeat stops the run
-            k="$acct|${id,,}|$s"
-            [[ -n "${seen[$k]:-}" ]] && die 1 "Exceptions $f:$n: duplicate entry for $acct $id ($s), already on line ${seen[$k]}"
-            seen[$k]=$n
-        done
-        tsv+="$n"$'\t'"$acct"$'\t'"$id"$'\t'"$scope"$'\t'"$exp"$'\t'"$reason"$'\n'
+        # one entry per account + identifier (case-insensitive), in either format; a repeat stops the run
+        k="$acct|${id,,}"
+        [[ -n "${seen[$k]:-}" ]] && die 1 "Exceptions $f:$n: duplicate entry for $acct $id, already on line ${seen[$k]}"
+        seen[$k]=$n
+        tsv+="$n"$'\t'"$acct"$'\t'"$id"$'\t'"patch"$'\t'"$exp"$'\t'"$reason"$'\n'
     done <"$f"
     EXC_PATH="$f"
     # Comments and blanks only (or a shipped file with the example still commented): feature off,
@@ -1069,8 +1071,9 @@ send_email() {
         fi
         printf -- '--%s\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n' "$alt"
         cat -- "$text"
-        printf -- '\n--%s\nContent-Type: text/html; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n' "$alt"
-        cat -- "$html"
+        # base64 (like the attachments): SMTP relays wrap lines over ~998 bytes and would split HTML mid-word
+        printf -- '\n--%s\nContent-Type: text/html; charset=UTF-8\nContent-Transfer-Encoding: base64\n\n' "$alt"
+        base64 <"$html"
         printf -- '\n--%s--\n' "$alt"
         if (( ${#atts[@]} )); then
             for a in "${atts[@]}"; do mime_attach "$mixed" "$a"; done

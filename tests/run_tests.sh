@@ -697,15 +697,14 @@ echo "== v1.6.0: compliance exceptions (--exceptions FILE / compliance_exception
 EX="$OUT/exc"; mkdir -p "$EX"
 # mg clock 1791000000 = 2026-10-03 (UTC): expiring soon = within 14 days, expires = last valid day
 cat >"$EX/ok.conf" <<'CONF'
-# account_id | identifier | scope | expires | reason
-111111111111 | legacy-aurora-pg12 | patch        | 2026-12-31 | Decommission Dec 2026 (CHG-1)
-111111111111 | inv-mysql          | patch,backup | 2026-10-10 | Vendor app pinned | owner: dba
+# account_id | identifier | expires | reason   (4-field; legacy 5-field patch lines still accepted)
+111111111111 | legacy-aurora-pg12 | 2026-12-31 | Decommission Dec 2026 (CHG-1)
+111111111111 | inv-mysql          | 2026-10-10 | Vendor app pinned | owner: dba
 111111111111 | billing-pg         | patch        | 2027-03-01 | Freeze <b>q1</b>
-111111111111 | hr-sql             | patch        | 2026-10-02 | Old waiver
+111111111111 | hr-sql             | 2026-10-02 | Old waiver
   111111111111|old-aurora-pg11|PATCH|2026-10-03|=Ends today
 
-111111111111 | ghost-db           | patch        | 2027-01-01 | Not there
-111111111111 | analytics-pg       | backup       | 2027-01-01 | Backup only (not applied by the patch tool)
+111111111111 | ghost-db           | 2027-01-01 | Not there
 CONF
 mg exc_base 0 --merge "$SD1" -F json -o "$EX/base"
 mg exc_on 0 --merge "$SD1" --exceptions "$EX/ok.conf" -F json,csv,text,html -o "$EX/on"
@@ -717,7 +716,7 @@ chk "exc: UNKNOWN with matching exception stays UNKNOWN (fields listed)" jq -e '
 chk "exc: NON-COMPLIANT still becomes exception" jq -e '.rows[] | select(.identifier == "legacy-aurora-pg12") | .compliance_status == "COMPLIANT" and .actual_status == "NON-COMPLIANT" and .exception == "yes"' "$EJ"
 chk "exc: flags (expiring soon incl. expires today, no longer needed)" jq -e '([.rows[] | select(.exception != "no") | {(.identifier): .exception_flag}] | add) == {"legacy-aurora-pg12": "", "inv-mysql": "expiring soon", "billing-pg": "no longer needed", "hr-sql": "exception expired", "old-aurora-pg11": "expiring soon"}' "$EJ"
 chk "exc: expired entry evaluated normally" jq -e '.rows[] | select(.identifier == "hr-sql") | .exception == "expired" and .compliance_status == "NON-COMPLIANT"' "$EJ"
-chk "exc: summary attention 3, expired 1, unmatched ghost-db line 8, backup-only entry not counted" jq -e '.summary.exceptions | .attention == 3 and .expiring_soon == 2 and .no_longer_needed == 1 and .expired == 1 and .unmatched == [{line: 8, account: "111111111111", identifier: "ghost-db"}] and .entries == 6' "$EJ"
+chk "exc: summary attention 3, expired 1, unmatched ghost-db line 8, entries 6" jq -e '.summary.exceptions | .attention == 3 and .expiring_soon == 2 and .no_longer_needed == 1 and .expired == 1 and .unmatched == [{line: 8, account: "111111111111", identifier: "ghost-db"}] and .entries == 6' "$EJ"
 chk "exc: other rows unchanged vs no-file run" bash -c "diff <(jq -S '[.rows[] | select(.exception == \"no\") | del(.exception, .exception_reason, .exception_expires, .exception_flag, .actual_status)]' '$EJ') <(jq -S --argjson x '[\"legacy-aurora-pg12\",\"inv-mysql\",\"billing-pg\",\"hr-sql\",\"old-aurora-pg11\"]' '[.rows[] | select(.identifier as \$i | \$x | index([\$i]) | not)]' '$BJ')"
 chk "exc: no-file JSON has no exception fields" jq -e '(.summary | has("exceptions") | not) and all(.rows[]; has("exception") | not)' "$BJ"
 has exc_on err 'ok\.conf:8 \(111111111111 ghost-db\) matched no server'
@@ -743,18 +742,39 @@ mg exc_fail5 5 --merge "$SD1" --exceptions "$EX/ok.conf" -F json --fail-on-nonco
 xbad() { local name="$1" want="$2" line="$3"; printf '# header\n111111111111 | good-db | patch | 2027-01-01 | ok\n%s\n' "$line" >"$EX/$name.conf"
          : >"$MOCK_LOG"; t "$name" 1 fleet -P prod -r us-east-1 --exceptions "$EX/$name.conf"
          has "$name" err "Exceptions .*$name\\.conf:3: .*$want"; chk "$name: no AWS call made" test ! -s "$MOCK_LOG"; }
-xbad exc_missing 'missing field' '111111111111 | db1 | patch | 2027-01-01 |   '
-xbad exc_fields 'expected 5 fields' '111111111111 | db1 | patch | 2027-01-01'
+xbad exc_missing 'missing field' '111111111111 | db1 | 2027-01-01 |   '
+xbad exc_missing5 'missing field' '111111111111 | db1 | patch | 2027-01-01 |   '
+xbad exc_fields 'expected 4 fields' '111111111111 | db1 | 2027-01-01'
+xbad exc_acct4 'account_id must be 12 digits' '11111111111 | db1 | 2027-01-01 | r'
+xbad exc_glob4 'is not a DB instance / cluster identifier' '111111111111 | prod-* | 2027-01-01 | r'
 xbad exc_acct 'account_id must be 12 digits' '11111111111 | db1 | patch | 2027-01-01 | r'
-xbad exc_scope 'scope must be patch, backup or patch,backup' '111111111111 | db1 | patches | 2027-01-01 | r'
-xbad exc_scope2 "scope lists 'patch' twice" '111111111111 | db1 | patch,patch | 2027-01-01 | r'
+xbad exc_scope 'only supports patch exceptions \(no backup or other scopes; got '\''patches'\''\)' '111111111111 | db1 | patches | 2027-01-01 | r'
+xbad exc_badscope_date 'expires must be a date YYYY-MM-DD \(got '\''backup'\''\); expected 4 fields' '111111111111 | db1 | backup | 2027-01-01'
+xbad exc_scope2 'only supports patch exceptions' '111111111111 | db1 | patch,patch | 2027-01-01 | r'
+for bad_scope in backup patch,backup backup,patch weekly monthly "patch backup"; do
+    xbad "exc_scope_${bad_scope//[^a-z]/_}" 'only supports patch exceptions \(no backup or other scopes' "111111111111 | db1 | $bad_scope | 2027-01-01 | r"
+done
+xbad exc_scope_fmt 'Use: account_id \| identifier \| expires \| reason' '111111111111 | db1 | backup | 2027-01-01 | r'
+xbad exc_date4 'is not a valid date' '111111111111 | db1 | 2026-02-29 | r'
+xbad exc_date4b 'is not a valid date' '111111111111 | db1 | 2027-13-01 | r'
 xbad exc_date 'is not a valid date' '111111111111 | db1 | patch | 2026-02-29 | r'
 xbad exc_date2 'expires must be a date YYYY-MM-DD' '111111111111 | db1 | patch | never | r'
 xbad exc_date3 'expires must be a date YYYY-MM-DD' '111111111111 | db1 | patch | 2027/01/01 | r'
 xbad exc_glob 'is not a DB instance / cluster identifier' '111111111111 | prod-* | patch | 2027-01-01 | r'
-xbad exc_dup 'duplicate entry for 111111111111 Good-DB \(patch\), already on line 2' '111111111111 | Good-DB | patch,backup | 2027-01-01 | r'
-printf '111111111111 | db1 | patch | 2028-02-29 | leap day ok\n111111111111 | db1 | backup | 2027-01-01 | other scope, not a duplicate\n' >"$EX/nodup.conf"
-t exc_nodup 0 fleet -P prod -r us-east-1 -F json --exceptions "$EX/nodup.conf"
+xbad exc_dup 'duplicate entry for 111111111111 Good-DB, already on line 2' '111111111111 | Good-DB | 2027-01-01 | r'
+xbad exc_dup_legacy 'duplicate entry for 111111111111 Good-DB, already on line 2' '111111111111 | Good-DB | patch | 2027-01-01 | r'
+printf '# 4-field file\n\n111111111111 | db1 | 2028-02-29 | leap day ok | ticket CHG-9\n  222222222222|db1| 2027-06-30 | same name, other account\n' >"$EX/four.conf"
+RDS_PCR_NOW=1791000000 t exc_four 0 fleet -P prod -r us-east-1 -F json --exceptions "$EX/four.conf"
+has exc_four err 'Exceptions file .*four\.conf: 2 entries'
+# legacy 5-field patch line + 4-field line, mixed, and a 4-field duplicate of a legacy line
+printf '111111111111 | db1 | patch | 2028-02-29 | leap day ok\n111111111111 | db2 | 2027-01-01 | four field\n' >"$EX/mixed.conf"
+t exc_mixed 0 fleet -P prod -r us-east-1 -F json --exceptions "$EX/mixed.conf"
+has exc_mixed err 'Exceptions file .*mixed\.conf: 2 entries'
+printf '111111111111 | db1 | PATCH | 2028-02-29 | legacy\n111111111111 | DB1 | 2027-01-01 | four field duplicate\n' >"$EX/mixdup.conf"
+t exc_mixdup 1 fleet -P prod -r us-east-1 --exceptions "$EX/mixdup.conf"
+has exc_mixdup err 'mixdup\.conf:2: duplicate entry for 111111111111 DB1, already on line 1'
+# 4-field line whose third field is not a date and that has no legacy scope column
+xbad exc_notdate4 'expires must be a date YYYY-MM-DD' '111111111111 | db1 | never | r'
 t exc_nofile 1 fleet -P prod -r us-east-1 --exceptions "$EX/does-not-exist.conf"; has exc_nofile err 'Exceptions file not readable'
 # default: compliance_exceptions.conf next to the script (a copy of the tool): absent or comments-only = off;
 # a real file still applies. config key exceptions =
@@ -952,12 +972,48 @@ chk "em_exc_list text: applied / flag / expired / unmatched lines" bash -c "grep
 chk "exc list sits above the NON-COMPLIANT table (text)" python3 -c "t=open('$SMD/em_exc_list.txt',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('NON-COMPLIANT servers'); assert a>=0 and b>a, (a,b)"
 emx em_exc_html 0 fleet -P prod -r us-east-1,ap-south-1 --exceptions "$EX/ok.conf" -F json --alert-email dba@example.com
 python3 "$MAILPY" part "$SMD/em_exc_html.eml" html >"$SMD/em_exc_html.html"
-chk "em_exc_html: heading, counts, escaped reason, unmatched" bash -c "grep -q 'Exception servers (5)' '$SMD/em_exc_html.html' && grep -q '3 applied (counted as compliant); expiring soon or no longer needed: 3; expired: 1' '$SMD/em_exc_html.html' && grep -q 'legacy-aurora-pg12 until 2026-12-31, actual NON-COMPLIANT: Decommission Dec 2026 (CHG-1)' '$SMD/em_exc_html.html' && grep -q 'Freeze &lt;b&gt;q1&lt;/b&gt;' '$SMD/em_exc_html.html' && ! grep -q 'Freeze <b>q1</b>' '$SMD/em_exc_html.html' && grep -q 'line 8: 111111111111 ghost-db matched no server' '$SMD/em_exc_html.html'"
+chk "em_exc_html: heading, counts, escaped reason, unmatched" bash -c "grep -q 'Exception servers (5)' '$SMD/em_exc_html.html' && grep -q '3 applied (counted as compliant); expiring soon or no longer needed: 3; expired: 1' '$SMD/em_exc_html.html' && grep -q 'legacy-aurora-pg12</b> until 2026-12-31, actual NON-COMPLIANT: Decommission Dec 2026 (CHG-1)' '$SMD/em_exc_html.html' && grep -q 'Freeze &lt;b&gt;q1&lt;/b&gt;' '$SMD/em_exc_html.html' && ! grep -q 'Freeze <b>q1</b>' '$SMD/em_exc_html.html' && grep -q 'line 8: 111111111111 ghost-db matched no server' '$SMD/em_exc_html.html'"
 chk "exc list sits above the NON-COMPLIANT table (HTML)" python3 -c "t=open('$SMD/em_exc_html.html',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('NON-COMPLIANT servers'); assert a>=0 and b>a, (a,b)"
 emx em_exc_always 0 fleet -P prod -r us-east-1,ap-south-1 --exceptions "$EX/all.conf" -F json --alert-email dba@example.com --alert-on always
 python3 "$MAILPY" part "$SMD/em_exc_always.eml" text >"$SMD/em_exc_always.txt"
 chk "em_exc_always: list still shown, and no NON-COMPLIANT table, when every failure is excepted" bash -c "grep -q '^Exception servers (' '$SMD/em_exc_always.txt' && ! grep -q '^NON-COMPLIANT servers' '$SMD/em_exc_always.txt'"
-chk "exc list sits above the remaining UNKNOWN table when all NON-COMPLIANT are excepted" python3 -c "t=open('$SMD/em_exc_always.txt',encoding='utf-8').read(); a=t.find('Exception servers'); b=t.find('UNKNOWN'); assert a>=0 and b>a, (a,b)"
+chk "exc list sits above the remaining UNKNOWN table when all NON-COMPLIANT are excepted" python3 -c "t=open('$SMD/em_exc_always.txt',encoding='utf-8').read(); a=t.find('Exception servers ('); b=t.find('UNKNOWN ('); assert a>=0 and b>a, (a,b)"
+
+# "What to do" box at the top of every alert e-mail (HTML + text), and the light-purple Exception servers box (HTML)
+python3 "$MAILPY" part "$SMD/em1.eml" text >"$SMD/em1.txt"
+python3 "$MAILPY" part "$SMD/em1.eml" html >"$SMD/em1.html"
+chk "what-to-do text: box is the first thing in the e-mail, 4 fixed lines" bash -c "test \"\$(head -1 '$SMD/em1.txt')\" = 'What to do:' && sed -n 2,5p '$SMD/em1.txt' | diff - <(printf '%s\n' '  NON-COMPLIANT: patch the server to the target version shown in the table (or add a dated exception if patching is deferred).' '  UNKNOWN: check the reason shown (or AWS errors) and re-run once the server or region is reachable.' '  Pending maintenance: open the attached HTML report'\"'\"'s Pending maintenance tab to review and schedule actions.' '  Exception servers: renew or remove any expiring, expired, or no-longer-needed exception before it lapses.') && sed -n 7p '$SMD/em1.txt' | grep -q '^RDS patch compliance: '"
+chk "what-to-do html: blue-bordered card above the status banner, 4 lines" python3 -c "
+t=open('$SMD/em1.html',encoding='utf-8').read()
+a=t.find('background:#f8fafc;border:1px solid #d0d5dd;border-left:4px solid #1f5fa8;border-radius:4px;')
+b=t.find('>What to do</div>')
+c=t.find('RDS patch compliance</div>')
+assert 0<=a<b<c, (a,b,c)
+for s in ('NON-COMPLIANT: patch the server to the target version shown in the table (or add a dated exception if patching is deferred).','UNKNOWN: check the reason shown (or AWS errors) and re-run once the server or region is reachable.','Pending maintenance: open the attached HTML report','Exception servers: renew or remove any expiring, expired, or no-longer-needed exception before it lapses.'):
+    assert s in t, s
+assert t.count('>What to do</div>')==1
+"
+chk "what-to-do: also at the top with exceptions, and in the summary script e-mail (text)" bash -c "python3 '$MAILPY' part '$SMD/em_exc_list.eml' text | head -1 | grep -qx 'What to do:' && python3 '$MAILPY' part '$SMD/em_exc_html.eml' html | grep -q '>What to do</div>'"
+chk "purple exceptions box html: light-purple card, dark-purple heading" bash -c "grep -q 'background:#f5f0ff;border:1px solid #d9c8f5;border-left:4px solid #6b3fa0;border-radius:4px;padding:10px 14px;font-size:14px;line-height:1.5;color:#1d2939;' '$SMD/em_exc_html.html' && grep -q '<div style=\"font-weight:700;margin-bottom:4px;color:#5b2d91;\">Exception servers (5)</div>' '$SMD/em_exc_html.html'"
+chk "purple exceptions box html: account + server bold purple" grep -q '<b style="color:#5b2d91;">prod-core (111111111111) legacy-aurora-pg12</b> until 2026-12-31, actual NON-COMPLIANT: Decommission Dec 2026 (CHG-1)' "$SMD/em_exc_html.html"
+chk "purple exceptions box html: amber badge for expiring soon" grep -q 'background:#fff3c4;color:#7a5200;border:1px solid #f0d58c;">\[expiring soon\]</span>' "$SMD/em_exc_html.html"
+chk "purple exceptions box html: amber badge for no longer needed" grep -q 'background:#fff3c4;color:#7a5200;border:1px solid #f0d58c;">\[no longer needed\]</span>' "$SMD/em_exc_html.html"
+chk "purple exceptions box html: solid red badge for EXPIRED (evaluated normally)" grep -q 'background:#b3261e;color:#ffffff;border:1px solid #b3261e;">EXPIRED (evaluated normally)</span>' "$SMD/em_exc_html.html"
+chk "purple exceptions box html: escaped reason still escaped" bash -c "grep -q 'Freeze &lt;b&gt;q1&lt;/b&gt;' '$SMD/em_exc_html.html' && ! grep -q 'Freeze <b>q1</b>' '$SMD/em_exc_html.html'"
+chk "exceptions text e-mail keeps plain wording (no badges)" bash -c "grep -q 'hr-sql until 2026-10-02, actual NON-COMPLIANT, EXPIRED (evaluated normally): Old waiver' '$SMD/em_exc_list.txt' && grep -q '\[expiring soon\]' '$SMD/em_exc_list.txt' && ! grep -q '<span' '$SMD/em_exc_list.txt'"
+chk "no exceptions file: no Exception servers box in the HTML e-mail" bash -c "! grep -q 'Exception servers (' '$SMD/em1.html' && ! grep -q '#f5f0ff' '$SMD/em1.html'"
+
+# SMTP line length: the HTML part is base64, so no raw MIME line can exceed 998 bytes (relays hard-wrap longer lines)
+chk "mime: HTML part sent as base64 (full report)" bash -c "grep -A1 -x 'Content-Type: text/html; charset=UTF-8' '$SMD/em1.eml' | grep -qx 'Content-Transfer-Encoding: base64'"
+chk "mime: no raw line over 998 bytes in the sendmail stream (full report, with attachments)" bash -c "awk '{ l = length(\$0); sub(/\\r\$/, \"\", \$0); if (length(\$0) > 998) { print length(\$0); exit 1 } }' '$SMD/em1.eml'"
+chk "mime: no raw line over 998 bytes (exceptions e-mail)" bash -c "awk '{ sub(/\\r\$/, \"\"); if (length(\$0) > 998) exit 1 }' '$SMD/em_exc_html.eml'"
+chk "mime: decoded HTML has each <td> cell of a table row on its own line, longest line < 400 chars" python3 -c "
+import re
+t=open('$SMD/em1.html',encoding='utf-8').read()
+assert max(len(l) for l in t.splitlines()) < 400, max(len(l) for l in t.splitlines())
+assert re.search(r'<tr>\n<td ', t), 'row cells not split'
+"
+chk "mime: decoded HTML table text intact (no mid-word spaces such as 'S tandard')" bash -c "grep -q 'old-aurora-pg11' '$SMD/em1.html' && grep -q '7 valid minor versions behind (limit 2)' '$SMD/em1.html' && ! grep -qE 'S tandard|Stand ard|Standar d' '$SMD/em1.html' && grep -q 'past standard support' '$SMD/em1.html'"
 
 
 # Compare two report directories. Allowed differences: the tool version
