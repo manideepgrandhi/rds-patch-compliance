@@ -1,6 +1,6 @@
 # rds-patch-compliance
 
-`rds_patch_compliance_report.sh` (v1.8.3) is a **read-only** patch compliance report for AWS databases. For every Aurora cluster, RDS instance, Multi-AZ DB cluster, DocumentDB cluster and Neptune cluster it shows how many **minor versions** the database is behind, and marks it **COMPLIANT** or **NON-COMPLIANT**. Versions behind are the valid minor upgrade targets RDS returns for the current version. It also flags majors past (or near) the end of standard support, auto minor upgrade switched off, pending maintenance and deprecated versions. It works across several accounts and regions. Output formats are text, CSV, JSON and a single-file HTML report.
+`rds_patch_compliance_report.sh` (v1.9.0) is a **read-only** patch compliance report for AWS databases. For every Aurora cluster, RDS instance, Multi-AZ DB cluster, DocumentDB cluster and Neptune cluster it shows how many **minor versions** the database is behind, and marks it **COMPLIANT** or **NON-COMPLIANT**. Versions behind are the valid minor upgrade targets RDS returns for the current version. It also flags majors past (or near) the end of standard support, auto minor upgrade switched off, pending maintenance and deprecated versions. It works across several accounts and regions. Output formats are text, CSV, JSON and a single-file HTML report.
 
 A second script, `rds_patch_compliance_summary.sh`, shows only the high-level picture and the NON-COMPLIANT servers. Both scripts read the same settings file.
 
@@ -98,3 +98,13 @@ A region that was denied, or a failed discovery probe, is listed under ERRORS in
 - [samples/](samples/): checked-in example reports from the test mock.
 
 Sibling tools: [RDS_Pending_Maintenance](https://github.com/manideepgrandhi/DBA/tree/main/AWS/RDS_Pending_Maintenance) shows *what maintenance is pending and when*; [RDS_Patch_Runner](https://github.com/manideepgrandhi/DBA/tree/main/AWS/RDS_Patch_Runner) *applies* it to one cluster safely. This tool answers *how far behind are we on minor versions*.
+
+## What's new
+
+| Version | Date | What's new |
+|---|---|---|
+| v1.8.0 | 27 Nov 2026 | One settings file for both scripts (`rds_patch_compliance_report.conf`, loaded automatically; a missing setting stops the run before any AWS call); HTML alert e-mail with a plain-text copy, count cards and tables of NON-COMPLIANT / UNKNOWN servers and AWS errors; HTML report and per-server CSV attached with `sendmail`; `webhook_timeout`, `webhook_retries`, `aws_retry_mode` and `exception_warn_days` become settings |
+| v1.8.1 | 28 Nov 2026 | Old `rds_patch_compliance_report.conf.example` removed (use the shipped `rds_patch_compliance_report.conf`); README is now a short user guide, full reference moved to `REFERENCE.md` |
+| v1.8.2 | 30 Nov 2026 | Report and alert e-mail work on jq 1.6 again (`$label` is reserved in jq 1.6, renamed `$lbl`); report output unchanged |
+| v1.8.3 | 2 Dec 2026 | Alert e-mail lists exception servers at the top whenever an exceptions file is in use; `compliance_exceptions.conf` ships with the script (one commented example, so no exception is active); account IDs that start with 0 keep their leading zeros in Excel CSVs |
+| v1.9.0 | 18 Dec 2026 | Patch-only exceptions: the file now uses 4 fields (`account_id \| identifier \| expires \| reason`); old 5-field lines with scope `patch` still work, and `backup` or `patch,backup` lines are rejected with a clear error; alert e-mail gets the backup-style "What to do" box at the top and the light-purple "Exception servers" box (HTML and text); HTML e-mail body is sent as `base64` with each table cell on its own line, so mail servers no longer split long lines and break words (for example `S tandard`) |
