@@ -26,8 +26,9 @@ jobs:
           set -euo pipefail
           D=dist/rds-patch-compliance; mkdir -p "$D"
           # runtime only: no docs/, samples/, tests/, .github/
-          for f in rds_patch_compliance_report.sh rds_patch_compliance_summary.sh lib README.md REFERENCE.md \
-                   rds_patch_compliance_report.conf compliance_exceptions.conf EXAMPLES.md LICENSE; do
+          # zip contents: runtime files + README.md only (no REFERENCE.md, EXAMPLES.md)
+          for f in rds_patch_compliance_report.sh rds_patch_compliance_summary.sh lib \
+                   rds_patch_compliance_report.conf compliance_exceptions.conf README.md; do
             [ -e "$f" ] && cp -a "$f" "$D/"
           done
           chmod +x "$D"/*.sh
@@ -36,6 +37,9 @@ jobs:
           ! unzip -Z1 rds-patch-compliance.zip | grep -E '/(docs|samples|tests|\.github)/'
           # the settings file must be in the zip: both scripts refuse to run without it
           unzip -Z1 rds-patch-compliance.zip | grep -qx 'rds-patch-compliance/rds_patch_compliance_report.conf'
+          # README.md is included; REFERENCE.md and EXAMPLES.md are not
+          unzip -Z1 rds-patch-compliance.zip | grep -qx 'rds-patch-compliance/README.md'
+          ! unzip -Z1 rds-patch-compliance.zip | grep -qxE 'rds-patch-compliance/(REFERENCE|EXAMPLES)\.md'
           # checksum published next to the zip; README install verifies it with sha256sum -c
           sha256sum rds-patch-compliance.zip > rds-patch-compliance.zip.sha256
           sha256sum -c rds-patch-compliance.zip.sha256
