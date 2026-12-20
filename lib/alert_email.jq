@@ -1,6 +1,6 @@
 # Alert e-mail body (text or HTML), shared by rds_patch_compliance_report.sh and rds_patch_compliance_summary.sh.
 # Input: the report JSON (the `json` format of the report script).
-# Args:  $mode (text|html), $host, $tool (e.g. "rds_patch_compliance_report.sh v1.9.0"), $when (footer timestamp).
+# Args:  $mode (text|html), $host, $tool (e.g. "rds_patch_compliance_report.sh v1.9.1"), $when (footer timestamp).
 # The named constants below are typography only (same colours as the HTML report); every setting still comes
 # from the conf file / CLI, never from this file.
 # A "What to do" box is always shown at the top (see td_lines).
