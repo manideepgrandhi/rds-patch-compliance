@@ -173,7 +173,7 @@ def build(repo_root: Path) -> None:
         )
 
     page = f'''<!doctype html>
-<html lang="en">
+<html lang="en" data-mg-site="rds-patch-compliance" data-mg-here="/rds-patch-compliance/">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -181,6 +181,7 @@ def build(repo_root: Path) -> None:
   <meta name="theme-color" content="#f7f8fa" />
   <title>{html.escape(title)}</title>
   <link rel="stylesheet" href="./style.css" />
+  <!-- shared header/footer: manideepgrandhi.github.io/assets/ --><link rel="stylesheet" href="/assets/mg-shared.css"><link rel="stylesheet" href="/assets/mg-search.css">
 </head>
 <body>
   <div class="wrap">
@@ -212,13 +213,10 @@ def build(repo_root: Path) -> None:
     <footer class="site-footer">
       Built from <code>CHANGELOG.md</code> and published GitHub releases.
       Source: <a href="https://github.com/{html.escape(owner)}/{html.escape(repo)}">github.com/{html.escape(owner)}/{html.escape(repo)}</a>
-      <nav class="more-tools" aria-label="More tools">
-        More tools:
-        <a href="https://manideepgrandhi.github.io/pg-role-grantor/">PostgreSQL Role Grantor</a>
-      </nav>
     </footer>
   </div>
   <script src="./app.js"></script>
+  <script src="/assets/mg-shared.js"></script><script src="/assets/mg-search.js"></script>
 </body>
 </html>
 '''
